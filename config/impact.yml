@@ -1,0 +1,9 @@
+# Impact reporting (stand-out feature 3): waste avoided in kg, euro and CO2.
+# Weights come from config/products.csv (weight_kg).
+# TODO (day 5): fill in the CO2 factor from a published source and cite it here.
+# Do NOT invent a number; the report must name the source.
+
+co2:
+  kg_co2e_per_kg_food: null    # e.g. a per-category factor from a published study
+  source: null                 # title + URL of the publication
+  per_category: {}             # optional: {fruit: ..., dairy: ..., meat_fish: ...}

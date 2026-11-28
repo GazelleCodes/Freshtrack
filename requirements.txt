@@ -1,0 +1,21 @@
+# Local requirements (Windows, Python 3.12).
+# Spark code runs on Databricks, not on this laptop (PySpark on Windows with
+# Python 3.12+ has a known crash, SPARK-53759), so pyspark is not installed here.
+
+# Day 1: generator + ingestion
+numpy>=1.26
+pandas>=2.2
+pyyaml>=6.0
+requests>=2.32
+pandera>=0.20
+python-dotenv>=1.0
+
+# Day 2+: talk to Databricks from this laptop / Airflow
+databricks-sdk>=0.30
+databricks-sql-connector>=3.4
+
+# Day 4: forecast (trained on Databricks; installed here to test locally)
+scikit-learn>=1.5
+
+# Tests
+pytest>=8.0

@@ -1,0 +1,36 @@
+product_id,product_name,category,date_type,shelf_life_days,case_size,unit_cost_eur,unit_price_eur,weight_kg,donatable,base_daily_demand
+P01,Strawberries 400g,fruit,THT,4,10,1.60,2.99,0.40,true,22
+P02,Blueberries 125g,fruit,THT,7,12,1.20,2.49,0.125,true,15
+P03,Bananas 1kg,fruit,NONE,6,18,0.95,1.79,1.00,true,40
+P04,Apples Elstar 1kg bag,fruit,THT,14,10,1.10,2.29,1.00,true,18
+P05,Avocados ripe 2-pack,fruit,THT,4,12,1.40,2.79,0.40,true,12
+P06,White grapes 500g,fruit,THT,6,10,1.50,2.99,0.50,true,14
+P07,Mango,fruit,NONE,6,12,0.80,1.59,0.35,true,10
+P08,Mixed salad 200g,vegetables,TGT,4,12,0.90,1.89,0.20,true,28
+P09,Iceberg lettuce,vegetables,NONE,6,12,0.55,1.09,0.50,true,20
+P10,Cucumber,vegetables,NONE,7,12,0.40,0.89,0.35,true,25
+P11,Vine tomatoes 500g,vegetables,THT,7,10,1.20,2.39,0.50,true,22
+P12,Broccoli,vegetables,NONE,6,10,0.70,1.39,0.50,true,18
+P13,Spinach 300g,vegetables,TGT,4,12,0.95,1.89,0.30,true,12
+P14,Mushrooms 250g,vegetables,THT,5,12,0.75,1.49,0.25,true,20
+P15,Bell peppers 3-pack,vegetables,THT,10,10,1.20,2.29,0.50,true,16
+P16,Stir-fry vegetable mix 400g,vegetables,TGT,5,10,1.10,2.19,0.40,true,14
+P17,Whole-wheat bread,bakery,THT,3,10,0.90,2.19,0.80,true,35
+P18,Croissants 4-pack,bakery,THT,3,8,0.90,1.99,0.24,true,15
+P19,Baguette,bakery,THT,1,20,0.35,0.99,0.25,true,25
+P20,Krentenbollen 6-pack,bakery,THT,4,8,1.00,2.29,0.42,true,12
+P21,Semi-skimmed milk 1L,dairy,TGT,8,12,0.65,1.15,1.03,true,45
+P22,Natural yoghurt 1L,dairy,THT,14,8,0.85,1.59,1.00,true,20
+P23,Vanilla vla 1L,dairy,THT,10,8,0.80,1.49,1.00,true,15
+P24,Fresh orange juice 1L,dairy,TGT,7,8,1.60,2.99,1.00,true,12
+P25,Gouda cheese slices 190g,dairy,THT,21,12,1.40,2.69,0.19,true,18
+P26,Quark 500g,dairy,THT,14,8,0.80,1.69,0.50,true,10
+P27,Chicken breast 400g,meat_fish,TGT,5,10,3.20,5.99,0.40,true,20
+P28,Minced beef 500g,meat_fish,TGT,4,10,3.00,5.49,0.50,true,22
+P29,Pork sausages 4-pack,meat_fish,TGT,6,10,2.00,3.79,0.36,true,12
+P30,Salmon fillets 250g,meat_fish,TGT,5,8,3.80,6.99,0.25,true,10
+P31,Sliced ham 150g,meat_fish,TGT,10,12,1.10,2.19,0.15,true,18
+P32,Lasagne ready meal 450g,ready_meals,TGT,5,6,2.40,4.49,0.45,true,10
+P33,Pre-packed sandwich,ready_meals,TGT,2,12,1.20,2.99,0.20,false,20
+P34,Hummus 200g,ready_meals,TGT,10,8,0.80,1.79,0.20,true,10
+P35,Fresh tomato soup 1L,ready_meals,TGT,7,6,1.50,2.99,1.00,true,8

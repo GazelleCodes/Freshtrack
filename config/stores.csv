@@ -1,0 +1,5 @@
+store_id,store_name,city,latitude,longitude,size_factor,manager_email
+ST01,FreshTrack Amsterdam Centrum,Amsterdam,52.3676,4.9041,1.30,manager.st01@example.com
+ST02,FreshTrack Utrecht Oost,Utrecht,52.0907,5.1214,1.00,manager.st02@example.com
+ST03,FreshTrack Rotterdam Noord,Rotterdam,51.9244,4.4777,1.15,manager.st03@example.com
+ST04,FreshTrack Eindhoven Woensel,Eindhoven,51.4416,5.4697,0.85,manager.st04@example.com
