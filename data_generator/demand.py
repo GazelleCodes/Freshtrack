@@ -120,7 +120,7 @@ def build_demand(seed: int = config.SEED):
         grid.loc[mask, "discount_pct"] = pr["discount_pct"]
     promo_factor = 1 + PROMO_LIFT_PER_PCT * grid["discount_pct"]
 
-    season = _season(products, dates.dt.dayofyear.to_numpy(), grid["product_id"].to_numpy())
+    season = _season(products, dates.dt.day_of_year.to_numpy(), grid["product_id"].to_numpy())
     years = (dates - pd.Timestamp(config.START_DATE)).dt.days / 365.25
     trend = (1 + TREND_PER_YEAR) ** years
 
