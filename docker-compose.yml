@@ -1,0 +1,44 @@
+# FreshTrack orchestration: Airflow 3 (all-in-one "standalone") + a small Postgres for Airflow's own records.
+#   docker compose up -d --build     start (first time takes a few minutes)
+#   http://localhost:8080            Airflow UI
+#   docker compose down              stop (your runs are kept)
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: airflow
+      POSTGRES_DB: airflow
+    volumes:
+      - airflow-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "airflow"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
+
+  airflow:
+    build: ./airflow
+    command: standalone
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file: .env                  # Databricks token, Gmail app password, recipients (never committed)
+    environment:
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres/airflow
+      AIRFLOW__CORE__DAGS_FOLDER: /opt/freshtrack/airflow/dags
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__DEFAULT_TIMEZONE: Europe/Amsterdam
+      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "true"   # local laptop only: no login screen
+      PYTHONPATH: /opt/freshtrack
+    volumes:
+      - .:/opt/freshtrack           # your project folder, so Airflow sees data/, ft_pipeline/ and the DAG
+      - airflow-logs:/opt/airflow/logs
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+
+volumes:
+  airflow-db:
+  airflow-logs:
