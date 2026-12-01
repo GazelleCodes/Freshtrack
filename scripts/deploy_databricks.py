@@ -1,4 +1,4 @@
-"""Copy the three notebooks from this repo to Databricks and create (or update) the job Airflow runs.
+"""Copy the notebooks from this repo to Databricks and create (or update) the job Airflow runs.
 
     python scripts/deploy_databricks.py
 
@@ -18,7 +18,7 @@ from ft_pipeline import dbx  # noqa: E402
 from ft_pipeline.daily import JOB_NAME  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-STEPS = [("bronze", "bronze_load"), ("silver", "silver_build"), ("gold", "gold_build")]
+STEPS = [("bronze", "bronze_load"), ("silver", "silver_build"), ("forecast", "forecast_ml"), ("gold", "gold_build")]
 
 
 def main() -> None:
@@ -31,6 +31,10 @@ def main() -> None:
                             format=workspace.ImportFormat.SOURCE, language=workspace.Language.PYTHON,
                             overwrite=True)
         print(f"  notebook  {folder}/{name}")
+    # The forecast notebook imports the model code from a plain file next to it (same file as in the repo)
+    w.workspace.upload(f"{folder}/ft_forecast.py", (ROOT / "ft_pipeline" / "forecast.py").read_bytes(),
+                       format=workspace.ImportFormat.AUTO, overwrite=True)
+    print(f"  file      {folder}/ft_forecast.py")
 
     tasks, previous = [], None
     for key, name in STEPS:
@@ -44,7 +48,8 @@ def main() -> None:
         max_concurrent_runs=1,
         parameters=[jobs.JobParameterDefinition(name="catalog", default=dbx.catalog()),
                     jobs.JobParameterDefinition(name="folder", default="backfill"),
-                    jobs.JobParameterDefinition(name="run_date", default="")],
+                    jobs.JobParameterDefinition(name="run_date", default=""),
+                    jobs.JobParameterDefinition(name="backtest", default="false")],
     )
     existing = [j.job_id for j in w.jobs.list(name=JOB_NAME)]
     if existing:

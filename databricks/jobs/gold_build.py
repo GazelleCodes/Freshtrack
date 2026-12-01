@@ -90,7 +90,14 @@ forecast = (stores.select("store_id").crossJoin(products.select("product_id")).c
             .select(F.lit(run_date).alias("run_date"), "store_id", "product_id", "target_date", "horizon",
                     F.round("forecast_units", 2).alias("forecast_units"),
                     F.lit("baseline_weekday_4w").alias("method")))
-
+# Step 8: use the machine-learning forecast when forecast_ml has produced one for this run_date
+ml_table = t("gold", "demand_forecast_ml")
+if spark.catalog.tableExists(ml_table):
+    ml = spark.table(ml_table).where(F.col("run_date") == F.lit(run_date))
+    if ml.count() > 0:
+        forecast = ml.select("run_date", "store_id", "product_id", "target_date", "horizon",
+                             F.col("forecast_units").cast("double").alias("forecast_units"), "method")
+print("Forecast method used:", forecast.select("method").first()[0])
 forecast.write.format("delta").mode("overwrite").option("overwriteSchema", "true").saveAsTable(t("gold", "demand_forecast"))
 print(f"demand_forecast: {spark.table(t('gold', 'demand_forecast')).count():,} rows")
 
