@@ -10,8 +10,9 @@ For every store x product, each open day:
   6. Ordering  - the manager orders for the next delivery ("old habits": last
                  week's average sales, plus a margin, rounded UP to full cases).
 
-The ordering and markdown rules live in a Policy, so the same simulator can later
-run with FreshTrack's recommendations instead of the old habits.
+The ordering, markdown and donation rules live in a Policy, so the same simulator can
+replay the same days with FreshTrack's recommendations instead of the old habits
+(see evaluation/replay.py). Policies get a `ctx` with what a manager would know that day.
 """
 from dataclasses import dataclass, field
 from datetime import date, timedelta
@@ -65,7 +66,7 @@ class HabitPolicy:
     lookback: int = 7           # based on the last week's sales
 
     def order_qty(self, recent_sales: list, stock_at_arrival: float,
-                  days_to_cover: int, case_size: int, shelf_life: int) -> int:
+                  days_to_cover: int, case_size: int, shelf_life: int, **ctx) -> int:
         """Order enough to last until the delivery after this one (never more days than the product keeps)."""
         recent = recent_sales[-self.lookback:]
         avg = sum(recent) / max(len(recent), 1)
@@ -75,7 +76,7 @@ class HabitPolicy:
         cases = int(np.ceil(need / case_size))          # always round UP to full cases
         return cases * case_size
 
-    def markdown(self, lot: Lot, today: date):
+    def markdown(self, lot: Lot, today: date, **ctx):
         """Return a discount % for this lot today, or None."""
         return LAST_DAY_DISCOUNT if lot.expiry == today else None
 
@@ -137,6 +138,8 @@ def simulate_series(store: pd.Series, product: pd.Series, demand: pd.DataFrame,
 
     lots: list[Lot] = []
     recent_sales: list[int] = []
+    sales_by_date: dict = {}                           # what the manager knows: units sold per day
+    donate = getattr(policy, "donate", None)           # old habits: no donations
     pending = {}                                       # delivery date -> qty ordered
 
     # Opening stock: two days of typical demand, delivered on the first open day
@@ -177,15 +180,19 @@ def simulate_series(store: pd.Series, product: pd.Series, demand: pd.DataFrame,
                                   "qty_on_hand": lot.qty})
 
         row = demand_by_day.loc[d]
+        ctx = {"day": d, "store": store, "product": product, "sales_by_date": sales_by_date,
+               "plan": demand_by_day, "closed": closed, "lots": lots}
         wanted = int(row["true_demand"])
         unit_price = price * (1 - row["discount_pct"] / 100)
         revenue, sold = 0.0, 0
 
         # 3. Markdowns: discounted lots attract bargain hunters on top of normal demand
         for lot in lots:
-            pct = policy.markdown(lot, d)
+            pct = policy.markdown(lot, d, **ctx)
             if pct and lot.qty:
-                extra = int(rng.binomial(lot.qty, MARKDOWN_SELL_SHARE * pct / LAST_DAY_DISCOUNT))
+                buyers = getattr(policy, "markdown_buyers", None)
+                extra = (buyers(lot, pct, rng, **ctx) if buyers
+                         else int(rng.binomial(lot.qty, MARKDOWN_SELL_SHARE * pct / LAST_DAY_DISCOUNT)))
                 rec.markdowns.append({"markdown_date": d, "store_id": sid, "product_id": pid,
                                       "lot_id": lot.lot_id, "discount_pct": pct,
                                       "units_marked": lot.qty})
@@ -213,6 +220,7 @@ def simulate_series(store: pd.Series, product: pd.Series, demand: pd.DataFrame,
         rec.truth.append({"truth_date": d, "store_id": sid, "product_id": pid,
                           "true_demand": wanted, "lost_sales": lost})
         recent_sales.append(sold)
+        sales_by_date[d] = sold
 
         # 5. Closing: damage, quality loss, and expired lots go to waste
         for lot in lots:
@@ -224,9 +232,16 @@ def simulate_series(store: pd.Series, product: pd.Series, demand: pd.DataFrame,
                                       "lot_id": lot.lot_id, "qty": bad,
                                       "outcome": "discarded", "reason": reason})
             if lot.expiry <= d and lot.qty:
-                rec.waste.append({"waste_date": d, "store_id": sid, "product_id": pid,
-                                  "lot_id": lot.lot_id, "qty": lot.qty,
-                                  "outcome": "discarded", "reason": "expired"})
+                given = donate(lot, d, rng, **ctx) if donate else 0   # collected before closing
+                if given:
+                    rec.waste.append({"waste_date": d, "store_id": sid, "product_id": pid,
+                                      "lot_id": lot.lot_id, "qty": given,
+                                      "outcome": "donated", "reason": "expired"})
+                    lot.qty -= given
+                if lot.qty:
+                    rec.waste.append({"waste_date": d, "store_id": sid, "product_id": pid,
+                                      "lot_id": lot.lot_id, "qty": lot.qty,
+                                      "outcome": "discarded", "reason": "expired"})
                 lot.qty = 0
         lots = [l for l in lots if l.qty > 0 and l.expiry > d]
 
@@ -238,7 +253,8 @@ def simulate_series(store: pd.Series, product: pd.Series, demand: pd.DataFrame,
             still_good = sum(l.qty for l in lots if l.expiry > delivery_day)
             # stock expected to be left when the delivery arrives tomorrow morning
             at_arrival = max(0.0, still_good - avg * ((delivery_day - d).days - 1))
-            qty = policy.order_qty(recent_sales, at_arrival, (following - delivery_day).days, case, shelf_life)
+            qty = policy.order_qty(recent_sales, at_arrival, (following - delivery_day).days, case, shelf_life,
+                                   **{**ctx, "delivery_day": delivery_day, "following": following})
             if qty:
                 pending[delivery_day] = pending.get(delivery_day, 0) + qty
 

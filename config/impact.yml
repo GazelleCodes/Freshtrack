@@ -1,9 +1,75 @@
-# Impact reporting (stand-out feature 3): waste avoided in kg, euro and CO2.
-# Weights come from config/products.csv (weight_kg).
-# TODO (day 5): fill in the CO2 factor from a published source and cite it here.
-# Do NOT invent a number; the report must name the source.
+# Impact reporting (step 10): waste avoided in kg, euro and CO2e.
+# Weights come from config/products.csv (weight_kg); euros from unit_cost_eur.
+#
+# CO2e factors: global mean greenhouse-gas emissions per kg of food product, from
+#   Poore, J. & Nemecek, T. (2018). Reducing food's environmental impacts through producers and
+#   consumers. Science, 360(6392), 987-992. Values as published by Our World in Data:
+#   https://ourworldindata.org/grapher/ghg-per-kg-poore  (kg CO2e per kg, supply chain up to retail).
+# Each product is mapped to the closest food type. Where a product is a mix, the LOWER factor is used,
+# so the CO2e numbers are a conservative estimate. Emissions from disposal (landfill, digestion) are
+# not included, which also makes the estimate conservative.
 
 co2:
-  kg_co2e_per_kg_food: null    # e.g. a per-category factor from a published study
-  source: null                 # title + URL of the publication
-  per_category: {}             # optional: {fruit: ..., dairy: ..., meat_fish: ...}
+  source: "Poore & Nemecek (2018), Science 360(6392):987-992, via Our World in Data (ghg-per-kg-poore)"
+  url: "https://ourworldindata.org/grapher/ghg-per-kg-poore"
+  food_types:                    # kg CO2e per kg of product
+    berries_grapes: 1.53
+    bananas: 0.86
+    apples: 0.43
+    other_fruit: 1.05
+    citrus_fruit: 0.39
+    tomatoes: 2.09
+    brassicas: 0.51
+    other_vegetables: 0.53
+    wheat_rye: 1.57
+    milk: 3.15
+    cheese: 23.88
+    poultry: 9.87
+    beef_dairy_herd: 33.3        # lower than beef from beef herds (99.48): conservative for minced beef
+    pig_meat: 12.31
+    fish_farmed: 13.63
+    other_pulses: 1.79
+  products:                      # product_id: food type (and why, when not obvious)
+    P01: berries_grapes          # strawberries
+    P02: berries_grapes          # blueberries
+    P03: bananas
+    P04: apples
+    P05: other_fruit             # avocados
+    P06: berries_grapes          # grapes
+    P07: other_fruit             # mango
+    P08: other_vegetables        # mixed salad
+    P09: other_vegetables        # iceberg lettuce
+    P10: other_vegetables        # cucumber
+    P11: tomatoes
+    P12: brassicas               # broccoli
+    P13: other_vegetables        # spinach
+    P14: other_vegetables        # mushrooms
+    P15: other_vegetables        # bell peppers
+    P16: other_vegetables        # stir-fry mix
+    P17: wheat_rye               # whole-wheat bread
+    P18: wheat_rye               # croissants (butter ignored: conservative)
+    P19: wheat_rye               # baguette
+    P20: wheat_rye               # krentenbollen
+    P21: milk
+    P22: milk                    # yoghurt
+    P23: milk                    # vla
+    P24: citrus_fruit            # orange juice (per kg of fruit: conservative)
+    P25: cheese
+    P26: milk                    # quark (concentrated milk: conservative)
+    P27: poultry
+    P28: beef_dairy_herd         # minced beef
+    P29: pig_meat                # sausages
+    P30: fish_farmed             # salmon
+    P31: pig_meat                # ham
+    P32: wheat_rye               # lasagne (contains meat and cheese: conservative)
+    P33: wheat_rye               # sandwich (filling ignored: conservative)
+    P34: other_pulses            # hummus
+    P35: tomatoes                # tomato soup
+
+# Replay assumptions (step 10). Changing these changes the result, so the report prints them.
+replay:
+  seeds: [42, 43, 44]            # each scenario is replayed 3 times with different random seeds
+  warmup_start: 2025-11-01       # both scenarios run old habits until go-live (stock and sales history)
+  foodbank_collect_share: 0.6    # share of offered donatable surplus that the food bank actually collects
+  markdown_pct: 50               # FreshTrack's "discount 50% now" for lots at risk (old habit: 35% on last day)
+  service_z_grid: [1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0]   # safety-stock levels tried during calibration
