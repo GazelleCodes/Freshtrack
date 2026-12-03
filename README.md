@@ -1,259 +1,200 @@
-# FreshTrack – Daily predictive food-waste monitoring
+# FreshTrack – predicting food waste before it happens
 
-> **Status: design document. Nothing is built yet.** Every number below is a **target** we will measure,
-> not a result. The "Results" section stays empty until our own code produces the figures.
-> [![tests](https://img.shields.io/badge/tests-pending-lightgrey)](#) *(GitHub Actions badge goes here once CI runs)*
-> Student group project, **5-day build**, prepared by Blessing. Proposal for the group: *FreshTrack project proposal* (Claude Doc + PDF).
+Every morning at 06:00, FreshTrack reads a supermarket's sales, stock per batch and expiry dates, predicts
+**which batches will expire unsold**, and e-mails each store manager a short list of what to do about it:
+discount earlier, donate, or order less next time. Staff always make the final decision; food-safety rules
+always win.
 
-FreshTrack connects sales, stock per batch, expiry dates (THT/TGT), promotions and weather forecasts. Every
-morning it estimates **which batches will expire unsold** and tells each store manager what to do about it:
-discount, donate, or order less. Staff always make the final decision; food-safety rules always win.
+> Food waste is not only a food problem. It is also a data problem.
 
-It is built as a **lakehouse**, so the same design grows from 4 pilot stores to hundreds, and from daily files to
-streaming sales, without a redesign.
-
-```
-Data sources ─► Pandas ingestion ─► Data lake on Databricks ───────────────────────────► Power BI ─► Business decisions
-(POS, ERP,      (file checks,        Bronze (raw) ─► Silver (cleaned) ─► Gold (business)   (dashboard)  (discount, donate,
- files, APIs)    weather API,          └──── Spark processing: read from lake, write back ──┘              order smarter)
-                 upload)                                                     └─► E-mail alerts (SMTP) ─┘
-                                      Apache Airflow orchestrates every step, every morning at 06:00
-```
-
-### Daily timeline
-```
-05:30  Store export lands in landing/dt=YYYY-MM-DD/ (_SUCCESS last)
-06:00  Airflow DAG freshtrack_daily starts
-       1. wait for export (cut-off 06:15)        2. fetch weather forecast (Open-Meteo, Pandas)
-       3. file checks (Pandera)                   4. upload to Bronze (Databricks volume + Delta tables)
-       5. Silver job (Spark: rules, types, dedupe, quarantine)
-       6. Gold job (Spark: forecast, lot risk, ranked alerts, order advice, KPIs)
-       7. send e-mail alerts (SMTP)               8. log run (pipeline_runs)
-06:20  Alerts in managers' inboxes
-07:00  Power BI dashboard current; managers act and record actions (alert_actions)
-Any failure or late export ─► immediate e-mail to the data team; stores get a "data late" notice
-```
+Student data-engineering project, built solo in 5 days by **Blessing** (December 2026).
+The stores and their data are **simulated** (see [About the data](#about-the-data)); everything else, from the
+file checks to the e-mail in the inbox, runs for real.
 
 ---
 
-## 1. About the data
+## Results
 
-Real supermarket data at **batch + expiry level is not public**. Datasets such as Kaggle's *Favorita* and *M5*
-contain sales only, with no lots, expiry dates or waste. FreshTrack therefore ships with a **simulator**
-(`data_generator/`) that writes exactly the files a real POS/ERP export would, for **4 Dutch stores**
-(Amsterdam, Utrecht, Rotterdam, Eindhoven) **× 35 perishable products**.
-
-| Period | Contents |
-|---|---|
-| **History** 2024-01-01 → go-live − 1 | Stores follow "old habits": rolling averages, rounding up to full cases, late markdowns. |
-| **Go-live** | The daily pipeline starts. |
-| **Future** go-live → 2027-06-30 | Simulated **twice from the same state and the same customer demand**: `no_action` (old habits) vs `freshtrack` (alerts acted on). |
-
-What the simulator models:
-- **Demand:** Dutch weekday patterns, seasonality, holidays (Koningsdag, Easter, Christmas closures), promotions,
-  random noise, and **real Dutch weather history** per store city (Open-Meteo Historical Weather API).
-- **Dates:** every product has a `date_type`:
-  - **TGT** (*te gebruiken tot*, use-by): unsafe after the date; sell or donate **before** it, never after.
-  - **THT** (*ten minste houdbaar tot*, best-before): quality may drop after the date; not a safety limit.
-  - **NONE**: loose fruit and vegetables carry no date; expiry = `received_date + shelf_life_days` (flagged as estimated).
-- **Shoppers:** most take the oldest pack, some the freshest (`customer_fifo_share`).
-- **Waste:** unsold units past their date go to `waste_log` (discarded or donated, with reason).
-
-**Honesty rule:** the simulator and the model are written by the same team, so the model could rediscover rules we
-built in. Section 8 lists the tests that guard against this. `data/simulation_truth/` (true demand, lost sales) is
-for evaluation only; a real store never sees it.
-
-### Tables by layer
-
-| Layer | Tables |
-|---|---|
-| Landing (files) | `sales_daily`, `inventory_snapshot`, `deliveries`, `waste_log`, `markdowns`, `promotions`, `weather_daily`, `calendar_nl`, `stores`, `products`, `alert_actions` + `weather_forecast` (fetched by the DAG) |
-| **Bronze** (`freshtrack.bronze`) | One Delta table per file, stored as received, plus `_load_date`, `_source_file` |
-| **Silver** (`freshtrack.silver`) | Typed, validated, deduplicated: `sales`, `inventory_lots`, `deliveries`, `waste`, `markdowns`, `promotions`, `weather_forecast`, `weather_actual`, `calendar`, `stores`, `products`, `alert_actions`; plus `quarantine` (rejected rows + rule broken) |
-| **Gold** (`freshtrack.gold`) | `demand_forecast`, `fct_lot_risk`, `fct_alerts`, `fct_order_recommendations`, `fct_risk_outcomes`, `kpi_daily_store` (Power BI) |
-| Ops | `pipeline_runs` |
-
-Exact columns and rules: **Validation rulebook** tab in the *FreshTrack source data* doc.
-
----
-
-## 2. Tool choices
-
-| Layer | Choice | Why |
+| What | Result | Evidence |
 |---|---|---|
-| Orchestration | **Apache Airflow 3** (Docker) | Daily schedule, sensors, retries, failure callbacks. Triggers Databricks jobs with `DatabricksRunNowOperator` (Airflow Databricks provider). |
-| Ingestion | **Python + Pandas** | File checks, weather API, upload to Bronze. Small, simple, testable. |
-| File validation | **Pandera** | Block-level rules (files present, columns, types) before anything enters Bronze. |
-| Data lake | **Databricks** + **Delta Lake** + **Unity Catalog** | Bronze/Silver/Gold schemas in one catalog; ACID tables, time travel, lineage. |
-| Processing | **Apache Spark (PySpark)** on Databricks jobs | Silver and Gold transformations; scales from 4 to hundreds of stores without code changes. |
-| Forecast | **scikit-learn** (gradient boosting, Poisson loss) + **MLflow** | Accurate on tabular data, explainable; MLflow (built into Databricks) tracks every model and metric. Move to Spark MLlib only if data outgrows one machine. |
-| Weather | **Open-Meteo** (free, no key) | Historical Forecast API for training, Forecast API for the daily run, Historical Weather API for the simulator. |
-| Dashboard | **Power BI Desktop** → Databricks SQL warehouse | Reads the Gold layer through the native Databricks connector. |
-| Alerts | **SMTP e-mail** (HTML, Gmail app password) | Runs as an Airflow task after the Gold job. `DRY_RUN=true` in tests writes `.eml` files. |
-| Code + CI | **GitHub** + **GitHub Actions** | Unit tests (Pandas, Pandera, PySpark local mode) on every change. |
+| Runs on its own | First scheduled run on 1 Dec 2026, 06:00, delivered every store e-mail and the food-bank notice with nobody touching it | Airflow run history |
+| Stops bad data | 4 realistic errors planted in the 2 Dec export (price €0.15, 48.5 °C, delivery not in whole cases, unknown waste reason): all 4 flagged as WARN, run still on time | `silver.quarantine`, Power BI data-quality page |
+| Better forecast | Error (WAPE) **36.4% → 32.1%** on 6 months the model never saw; better in all 6 categories. Weather adds only ~1% for days 1-3, so the live model does not use it | `gold.forecast_backtest`, MLflow `freshtrack_forecast` |
+| Less waste | In a fair replay of Dec 2026 – Jun 2027 with the same customers (3 seeds): food thrown away **−56%** (12.4 t → 5.5 t), **4.2 t** donated, CO2e of wasted food **−69%**, empty shelves 1.35% → 1.13%, gross margin unchanged (+€992) | [`docs/impact_report.md`](docs/impact_report.md) |
+| Tested | 54 automated tests (`pytest`), run on every push by GitHub Actions | `tests/` |
 
-### Databricks Free Edition (pilot)
-The pilot runs on **Databricks Free Edition**. Know its limits before building:
-- Serverless compute only, with daily usage quotas; exceeding a quota pauses compute for the rest of the day.
-- One SQL warehouse (2X-Small), max 5 concurrent job tasks, one active pipeline per pipeline type.
-- Outbound internet is restricted to trusted domains → **weather is fetched by the Pandas step, outside Databricks.**
-- No custom storage locations → files are uploaded into a **Unity Catalog volume** (`/Volumes/freshtrack/bronze/landing`).
-- **Non-commercial use only** (fine for a student project), no SLA, inactive accounts may be deleted. A pilot with a
-  real retailer needs a paid workspace (start with a Databricks free trial).
-- Keep all setup (catalog, schemas, jobs) as code in `databricks/` so a workspace can be rebuilt quickly.
+### Forecast quality (test period June – November 2026)
 
-The Snowflake trial is no longer needed. If the group prefers Snowflake later, the Gold layer can be shared to it.
-
-### E-mail (SMTP)
-- Gmail: enable 2-Step Verification, create an **app password**, `smtp.gmail.com`, port 587 (STARTTLS).
-- Credentials and the Databricks token live in `.env` / Airflow connections only. `.env` is in `.gitignore`.
-
----
-
-## 3. Layers in detail
-
-**Ingestion (Pandas, on the Airflow worker)**
-1. Wait for `_SUCCESS` until **06:15**. Missed → data team e-mail + "data late" notice to stores; no stale alerts.
-2. Fetch the 7-day weather forecast per store city from Open-Meteo → `weather_forecast.csv`.
-3. **File checks (Block rules):** all 12 files present, headers and types as the rulebook says, dates match `dt`,
-   no duplicate file. A failure stops the run.
-4. Upload files unchanged to the Bronze volume.
-
-**Bronze (raw)** – a Databricks job appends each file to its Delta table with `_load_date` and `_source_file`.
-Nothing is edited or deleted, so any day can be replayed.
-
-**Silver (cleaned)** – Spark applies the row rules from the rulebook: types, ranges, foreign keys, TGT/THT logic,
-deduplication. Rows that break a rule go to `silver.quarantine` with the rule name; **Warn** rules are logged in
-`pipeline_runs`. Loads are **idempotent**: rerunning a day replaces that day (Delta `MERGE`), never duplicates it.
-
-**Gold (business-ready)** – Spark builds features, scores the forecast model (from MLflow), and computes:
-- `demand_forecast`: per store × product × day, 1–7 days ahead.
-- `fct_lot_risk`: expected surplus per batch (section 4).
-- `fct_alerts`: max **10 per store per day**, ranked by € value at risk, TGT first.
-- `fct_order_recommendations`, `kpi_daily_store`, `fct_risk_outcomes`.
-
-**Serving** – an Airflow task reads `gold.fct_alerts` through the Databricks SQL connector and sends one HTML e-mail
-per store by **06:20**. Power BI reads Gold through the SQL warehouse and is current by **07:00**.
-
----
-
-## 4. How risk is calculated (`gold.fct_lot_risk`)
-
-For each batch on hand, forecast demand from today until its expiry is allocated oldest-batch-first, adjusted for
-shoppers who take the freshest pack:
-
-`expected surplus = stock − expected sales before expiry`
-
-| Risk | Rule (configurable in `config/risk.yml`) | Recommended action |
+| Category | Old rule (same weekday, 4-week average) | Machine learning |
 |---|---|---|
-| HIGH | surplus ≥ 5 units **and** ≥ 25 % of the batch, ≤ 2 days left | Discount today; **TGT:** donate before the date or discard; **THT:** donate (also after the date if quality is fine) |
-| MEDIUM | surplus ≥ 3 units **and** ≥ 10 %, ≤ 4 days left | 20 % off or move to the front |
-| LOW | otherwise | none |
+| Bakery | 29.4% | 26.4% |
+| Dairy | 37.0% | 33.1% |
+| Fruit | 37.9% | 32.6% |
+| Meat and fish | 38.7% | 34.0% |
+| Ready meals | 39.0% | 35.1% |
+| Vegetables | 36.9% | 32.8% |
+| **All** | **36.4%** | **32.1%** |
 
-Donation only for products marked `donatable`. Order recommendations compare 28-day deliveries vs sales vs forecast.
+The simulator's own "true expected demand" scores 33.6% on the same test, so the model is close to the
+day-to-day randomness that no forecast can remove.
+
+### Impact replay (1 Dec 2026 – 30 Jun 2027, 4 stores, 35 products, average of 3 seeds)
+
+| Scenario | Waste rate | Thrown away (kg) | Thrown away (EUR) | Donated (kg) | CO2e thrown away (t) | Empty shelves | Gross margin (EUR) |
+|---|---|---|---|---|---|---|---|
+| Old habits | 5.67% | 12,401 | 39,692 | 0 | 63.1 | 1.35% | 643,365 |
+| Forecast orders only | 5.31% | 10,687 | 31,752 | 0 | 50.8 | 1.11% | 650,361 |
+| Alerts only | 3.49% | 7,376 | 25,201 | 5,226 | 27.8 | 1.37% | 632,640 |
+| **FreshTrack** | **2.66%** | **5,460** | **16,867** | **4,203** | **19.8** | **1.13%** | **644,357** |
+
+FreshTrack vs old habits: **−56%** food thrown away (−6,941 kg, worth €22,824 at cost price), **4.2 t** donated to the
+food bank, CO2e of wasted food **63.1 t → 19.8 t (−69%)**, fewer empty shelves, and the same gross margin (+€992).
+
+How to read it honestly:
+- **−22% is the assumption-light part:** unsold food (thrown away + donated) falls from 12,401 kg to 9,662 kg,
+  because more is sold (earlier discounts) or never ordered (forecast).
+- The rest of the −56% is food **donated instead of binned**, assuming the food bank collects 60% of what is offered.
+  If the food bank collected nothing, the drop would still be about −22%.
+- Discounted packs attracting extra shoppers is a rule of the simulator, not a measurement. "Forecast orders only"
+  does not depend on it.
+- **Luck plays almost no role:** across the 3 seeds the waste rate ranges 5.62–5.75% for old habits and 2.65–2.66%
+  for FreshTrack, and the same seed gives the same result on any machine (seed 42 was identical on two computers).
 
 ---
 
-## 5. Feedback loop
+## How it works
 
-Every alert has an id. The manager records what was done (`alert_actions`: discounted / donated / reordered /
-ignored, units, time). In the simulation this is generated; in a real store it would be a one-click link in the
-e-mail or a Power BI form. It lets us tell a **wrong** alert from an **ignored** one, measure food rescued from real
-actions, and tune thresholds on outcomes (`gold.fct_risk_outcomes`).
+![Architecture](docs/architecture.png)
 
----
+```
+Store export (CSV, nightly)
+   │  06:00  Airflow DAG freshtrack_daily (Docker)
+   ▼
+wait_for_export ──► validate_and_upload ──► run_lakehouse ──────────────────────────► send_alerts
+(_SUCCESS, cut-off   (Pandera rulebook:       Databricks job freshtrack_daily_lakehouse   (HTML e-mail per store
+ 06:15)               BLOCK = stop)            bronze ─► silver ─► forecast ─► gold         + food-bank notice)
+                                                                                 │
+                                                                                 ▼
+                                                                         Power BI dashboard
+```
 
-## 6. Growth path
-
-| Today (pilot) | Next | At scale |
+| Layer | What happens | Where |
 |---|---|---|
-| 4 stores, daily CSV files | Real POS/ERP export via SFTP or Fivetran/Airbyte | Hundreds of stores |
-| Pandas upload to a volume | Databricks Auto Loader picks up files automatically | Kafka streaming sales → Spark Structured Streaming into Bronze |
-| Free Edition, serverless | Paid workspace, job clusters sized per layer | Separate dev / test / prod workspaces |
-| scikit-learn model | Per-category models in MLflow | Spark MLlib or distributed training |
-| E-mail + Power BI Desktop | Power BI Service, one-click action links | Mobile push, markdown-price optimisation |
+| Landing | Nightly export per day in `data/landing/dt=YYYY-MM-DD/`, `_SUCCESS` written last | `data_generator/generate_data.py` |
+| File checks | Columns, types, dates, keys, duplicates. A **BLOCK** stops the run before anything is loaded | `ft_pipeline/rulebook.py`, `validate.py` |
+| Bronze | Every file stored as text with its batch label; re-running a day replaces it, never doubles it | `databricks/jobs/bronze_load.py` |
+| Silver | Types, rules (**REJECT** rows go to quarantine, **WARN** rows are kept and flagged), latest version of each record, load history | `databricks/jobs/silver_build.py` |
+| Forecast | Gradient-boosted trees (scikit-learn), 14 days ahead per store and product; optional backtest logged to MLflow | `ft_pipeline/forecast.py`, `databricks/jobs/forecast_ml.py` |
+| Gold | Risk per batch (FIFO), top-10 alerts per store with a plain-language "why", order advice, KPIs | `databricks/jobs/gold_build.py` |
+| Alerts | One HTML e-mail per store, plus a food-bank notice for donatable surplus that expires today | `ft_pipeline/alerts.py` |
+| Orchestration | Airflow 3 in Docker, 06:00 Europe/Amsterdam; the steps themselves are plain Python, tested on Windows | `airflow/dags/freshtrack_daily.py`, `ft_pipeline/daily.py` |
+| Dashboard | Power BI on views in the Gold schema: this morning, waste, forecast quality, data quality | `databricks/powerbi_views.sql` |
+| Impact test | The store simulator replayed with and without FreshTrack | `evaluation/replay.py`, `scripts/run_impact_replay.py` |
 
 ---
 
-## 7. What makes it stand out
+## Repository map
 
-| # | Feature | What we build | When |
-|---|---|---|---|
-| 1 | **Live replay demo** | `python -m ft_pipeline.cli replay --days 7` runs 7 simulated mornings in minutes; a live chart shows waste for `freshtrack` and `no_action` pulling apart | Day 5 |
-| 2 | **Alerts that explain themselves** | Every row in `gold.fct_alerts` has a `why` text: "30 packs, about 12 will sell before Thursday, 18 at risk, €27" | Day 3 |
-| 3 | **Impact in kg, € and CO₂** | `gold.kpi_impact`: waste avoided in kg and €, CO₂ from an emission factor taken from a published source (cited in `config/impact.yml`) | Day 5 |
-| 4 | **Visible data quality** | Power BI tab on `silver.quarantine`: rejected rows per day and the rule each broke | Day 4 |
-| 5 | **Real-world check** | 15-minute conversation with a supermarket employee or a food bank; quotes in `docs/interview.md` and the report | Days 1–3 |
-| 6 | **Actions you can see** | Polished HTML alert e-mail (`ft_pipeline/templates/alert.html`) and a mock food-bank notification for donatable surplus (`foodbank.html`) | Day 3 |
-| 7 | **Easy to hand over** | `python scripts/setup.py` (one command, works on Windows: install, `.env` from template, Databricks setup, Airflow up) and a passing-tests badge from GitHub Actions | Day 1, finished day 5 |
-
----
-
-## 8. Evaluation plan (targets, not results)
-
-| Question | Metric | Target | Priority |
-|---|---|---|---|
-| Is the forecast useful? | WAPE, 1–7 days ahead, vs naive last-7-days average | ≥ 10 % lower WAPE than naive | Must |
-| Are HIGH alerts right? | Precision: share of HIGH lots that really ended in waste | ≥ 70 % | Must |
-| Do alerts cover the waste? | Recall: share of wasted units covered by HIGH + MEDIUM | ≥ 75 % | Must |
-| Does FreshTrack reduce waste? | Waste rate and € waste, `freshtrack` vs `no_action` | Lower, **without** more lost sales | Must |
-| Does weather help? | WAPE with vs without weather-forecast features | Keep weather only if it lowers WAPE | Stretch |
-| Is it robust? | Same comparison at `customer_fifo_share` 0.6 / 0.8 / 0.95 and 2 noise levels | Benefit holds in every setting | Stretch |
-
-Rules: strict time split (train on past, test on future); train only on **archived weather forecasts**, never on
-actual weather; the "old habits" baseline is a reasonable manager, not a strawman.
-
-## 9. Results
-*Empty until the pipeline has run. Filled from `gold.fct_risk_outcomes`, `gold.kpi_impact` and the evaluation notebook.*
-
-## 10. Limitations
-- Source data is simulated. Validate the model and `customer_fifo_share` against real exports before trusting savings.
-- Sales are censored by stock-outs, so the forecast will slightly under-estimate demand.
-- Real tills mostly scan 1D barcodes (product only, no batch or expiry). Batch-level sales become possible as stores
-  adopt GS1 2D barcodes (Sunrise 2027) and store the extra data.
-- At pilot size Spark is more than the data needs; it is chosen for growth, not for today's volume.
-- Databricks Free Edition: quotas, no SLA, non-commercial only (section 2).
-- 5 days is tight: the rule-based chain comes first, the forecast model second, stretch goals last.
-- Recommendations are decision support. Staff decide; food-safety rules (TGT dates, cold chain) always win.
+```
+airflow/              Dockerfile, requirements and the DAG
+config/               products, stores, risk thresholds, impact assumptions and CO2e factors
+data_generator/       simulated Dutch stores: calendar, real weather, demand, shop floor, exports
+databricks/           setup SQL, the four job notebooks, Power BI views
+docs/                 impact report, demo script, architecture picture
+evaluation/           the impact replay (FreshTrack as a store policy)
+ft_pipeline/          validate, upload, daily steps, forecast, alerts, Databricks helpers
+scripts/              deploy to Databricks, plant data-quality issues, run the impact replay
+tests/                pytest suite (data-dependent tests skip when the data is not generated)
+docker-compose.yml    Airflow + Postgres
+```
 
 ---
 
-## 11. Build plan (5 days, half-day steps)
+## Run it yourself (Windows, Command Prompt)
 
-- [ ] Day 1 AM – Setup: GitHub repo, `python scripts/setup.py`, CI workflow + badge, Databricks workspace + catalog, Airflow in Docker, Power BI Desktop; book the interview
-- [ ] Day 1 PM – Day 2 AM – Data generator (rulebook columns, THT/TGT, real weather) **and**, in parallel, ingestion + Bronze
-- [ ] Day 2 PM – Silver: Spark rules, quarantine, idempotent loads
-- [ ] Day 3 AM – Gold: rule-based risk, top-10 alerts with `why` lines, order advice
-- [ ] Day 3 PM – Polished SMTP e-mail + food-bank notification + full Airflow DAG → **Gate 1: a scheduled run sends alerts to a test inbox**
-- [ ] Day 3 AM – Day 4 AM (parallel) – Forecast model in MLflow, weather as a test
-- [ ] Day 3 PM – Day 4 AM (parallel) – Power BI dashboard on Gold, incl. data-quality tab
-- [ ] End of day 4 – **Gate 2: forecast ≥ 10 % lower WAPE than naive; dashboard live**
-- [ ] Day 5 AM – Evaluation (FreshTrack vs no action) in kg, € and CO₂ → fill section 9
-- [ ] Day 5 PM – Presentation with the live replay demo
+Prerequisites are in [`SETUP.md`](SETUP.md): Python 3.12, Git, Docker Desktop, a Databricks Free Edition
+workspace, a Gmail account with an app password, Power BI Desktop.
 
-Suggested roles: data engineer (ingestion + Airflow), data engineer (Databricks lakehouse), data scientist
-(forecast + evaluation), BI and communication (Power BI, e-mail design, report). Combine roles in a smaller group.
-
-## 12. Run it (planned)
-```bash
-python scripts/setup.py                    # one command: install, .env from template, Databricks setup, Airflow up
-# or step by step:
+**1. Install and test**
+```bat
+cd C:\freshtrack
+python -m venv .venv
+.venv\Scripts\activate
 pip install -r requirements.txt
-cp .env.example .env                      # Databricks host + token, SMTP, FRESHTRACK_EMAIL_DRY_RUN=true
-python data_generator/generate_data.py --out data
-python -m ft_pipeline.cli setup-databricks           # catalog, schemas, volume, jobs (from databricks/)
-python -m ft_pipeline.cli backfill --through <go-live - 1>
-docker compose -f docker/docker-compose.yml up --build   # Airflow at http://localhost:8080, enable freshtrack_daily
-python -m ft_pipeline.cli replay --days 7                 # live demo: 7 mornings, waste chart
+copy .env.example .env
+pytest -q
+```
+Fill in `.env` (never commit it). PySpark is not installed locally: all Spark code runs on Databricks.
+
+**2. Generate the data** (real weather from Open-Meteo, simulated stores)
+```bat
+python -m data_generator.weather
+python -m data_generator.generate_data
 ```
 
-## Project layout (planned)
+**3. Databricks**: run `databricks/setup.sql` once in the SQL editor, then
+```bat
+python -m ft_pipeline.dbx
+python -m ft_pipeline.upload --backfill
+python scripts/deploy_databricks.py
 ```
-data_generator/   simulator (config.py = all assumptions)         data/            generated landing files + truth
-ft_pipeline/      ingestion: file checks (Pandera), weather, upload, e-mail, CLI
-databricks/       jobs/ (bronze, silver, gold notebooks as .py), setup SQL (catalog, schemas, volume), job definitions
-models/           forecast training + MLflow registration          config/          risk.yml, stores, thresholds
-airflow/dags/     freshtrack_daily.py                              docker/          Airflow compose + Dockerfile
-powerbi/          guide + DAX measures                             tests/           unit + PySpark local tests
-.github/          CI workflow                                      docs/            architecture diagram, sample e-mail, evaluation report
+Run the job `freshtrack_daily_lakehouse` once with `folder = backfill`, then run
+`databricks/powerbi_views.sql` in the SQL editor.
+
+**4. Alerts** (dry run writes `.eml` files to `outbox/`)
+```bat
+python -m ft_pipeline.alerts
 ```
+
+**5. Airflow**
+```bat
+docker compose up -d --build
+```
+Open http://localhost:8080, switch on `freshtrack_daily`, trigger it with `run_date = 2026-12-01`.
+Set `FRESHTRACK_EMAIL_DRY_RUN=false` in `.env` and `docker compose up -d --force-recreate airflow` to send for real.
+
+**6. Impact replay**
+```bat
+python scripts/run_impact_replay.py --quick --workers 2
+```
+Writes `data/evaluation/impact_report.md`. Without `--quick` it runs 3 seeds.
+
+---
+
+## About the data
+
+Real store data is not available for a student project, so `data_generator/` simulates four Dutch supermarkets
+(Amsterdam, Utrecht, Rotterdam, Eindhoven) with 35 fresh products from January 2024 to June 2027:
+Dutch holidays and closed days, **real historical weather** (Open-Meteo), promotions, batches with use-by (TGT)
+and best-before (THT) dates, deliveries in whole cases, customers who mostly take the oldest pack, and the
+stores' "old habit" of ordering last week's sales plus 20%. The exports have the columns of a real POS/ERP
+export, so the pipeline would not change for a real store.
+
+---
+
+## Limitations
+
+- **Simulation.** Stores and customers are modelled, not measured. The impact shows what the method can do under
+  stated assumptions, not a proven saving.
+- **Two assumptions drive part of the impact:** extra shoppers for discounted packs (simulator rule) and a food
+  bank that collects 60% of what is offered. Both are printed in the report and set in `config/impact.yml`.
+- **Bread:** the forecast's safety margin is too generous for products delivered every day, so "forecast orders only"
+  wastes slightly more bread than the old habit.
+- **Airflow runs on a laptop.** If it is asleep at 06:00, that day's run is skipped (`catchup=False`).
+- The generated nightly exports run until 14 Dec 2026; after that the DAG correctly fails at the 06:15 cut-off.
+
+## Next steps
+
+Pilot with one real store's exports · safety margin per product category · Airflow in the cloud ·
+record what staff did with each alert, so the system learns from it.
+
+---
+
+## Tools and sources
+
+Python 3.12, pandas, Pandera, scikit-learn, MLflow · Databricks Free Edition (Spark, Delta, Unity Catalog,
+serverless jobs) · Apache Airflow 3 in Docker · Power BI · Gmail SMTP · GitHub Actions.
+
+- Weather: [Open-Meteo](https://open-meteo.com/) historical weather API.
+- CO2e per kg of food: Poore, J. & Nemecek, T. (2018), *Science* 360(6392), 987-992, via
+  [Our World in Data](https://ourworldindata.org/grapher/ghg-per-kg-poore).
