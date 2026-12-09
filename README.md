@@ -88,7 +88,7 @@ wait_for_export ──► validate_and_upload ──► run_lakehouse ───�
 | Gold | Risk per batch (FIFO), top-10 alerts per store with a plain-language "why", order advice, KPIs | `databricks/jobs/gold_build.py` |
 | Alerts | One HTML e-mail per store, plus a food-bank notice for donatable surplus that expires today | `ft_pipeline/alerts.py` |
 | Orchestration | Airflow 3 in Docker, 06:00 Europe/Amsterdam; the steps themselves are plain Python, tested on Windows | `airflow/dags/freshtrack_daily.py`, `ft_pipeline/daily.py` |
-| Dashboard | Power BI on views in the Gold schema: this morning, waste, forecast quality, data quality | `databricks/powerbi_views.sql` |
+| Dashboard | Power BI on views in the Gold schema: this morning, waste, forecast quality, data quality | Power BI Desktop, connected to Databricks |
 | Impact test | The store simulator replayed with and without FreshTrack | `evaluation/replay.py`, `scripts/run_impact_replay.py` |
 
 ---
@@ -103,7 +103,7 @@ databricks/           setup SQL, the four job notebooks, Power BI views
 docs/                 impact report, demo script, architecture picture
 evaluation/           the impact replay (FreshTrack as a store policy)
 ft_pipeline/          validate, upload, daily steps, forecast, alerts, Databricks helpers
-scripts/              deploy to Databricks, plant data-quality issues, run the impact replay
+scripts/              deploy to Databricks, run the impact replay
 tests/                pytest suite (data-dependent tests skip when the data is not generated)
 docker-compose.yml    Airflow + Postgres
 ```
@@ -138,8 +138,8 @@ python -m ft_pipeline.dbx
 python -m ft_pipeline.upload --backfill
 python scripts/deploy_databricks.py
 ```
-Run the job `freshtrack_daily_lakehouse` once with `folder = backfill`, then run
-`databricks/powerbi_views.sql` in the SQL editor.
+Run the job `freshtrack_daily_lakehouse` once with `folder = backfill`. The Gold tables are then ready
+for Power BI.
 
 **4. Alerts** (dry run writes `.eml` files to `outbox/`)
 ```bat
