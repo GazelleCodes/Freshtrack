@@ -228,5 +228,9 @@ for part in quarantine:
 q.write.format("delta").mode("overwrite").option("overwriteSchema", "true").saveAsTable(t("silver", "quarantine"))
 
 result = spark.createDataFrame(summary, "silver_table string, bronze_rows long, silver_rows long, rejected long, warnings long")
+# Keep a history of every Silver build (Power BI data-quality page: rows, rejects and warnings over time)
+latest_batch = spark.table(t("bronze", "sales_daily")).agg(F.max("_batch")).first()[0]
+(result.withColumn("latest_batch", F.lit(latest_batch)).withColumn("loaded_at", F.current_timestamp())
+ .write.format("delta").mode("append").option("mergeSchema", "true").saveAsTable(t("silver", "load_log")))
 display(result)
 display(spark.table(t("silver", "quarantine")).groupBy("table_name", "severity", "rule").count().orderBy("table_name"))
