@@ -1,20 +1,19 @@
 # Databricks notebook source
 # MAGIC %md
-# MAGIC # FreshTrack - Gold build (rule-based)
+# MAGIC # FreshTrack - Gold build
 # MAGIC
 # MAGIC Turns Silver into the morning's decisions for one `run_date` (default: the latest stock count).
 # MAGIC
 # MAGIC | Table | What it holds |
 # MAGIC |---|---|
-# MAGIC | `gold.demand_forecast` | Expected sales per store x product for the next 14 days |
+# MAGIC | `gold.demand_forecast` | Expected sales per store x product for the next 14 days (ML forecast, baseline as fallback) |
 # MAGIC | `gold.fct_lot_risk` | Every batch on the shelf: expected sales before expiry, **expected surplus**, risk level |
 # MAGIC | `gold.fct_alerts` | Top 10 alerts per store with a **"why" line** and a recommended action |
 # MAGIC | `gold.fct_order_recommendations` | Order more or less, based on the last 4 weeks |
 # MAGIC | `gold.kpi_daily_store` | Daily sales, waste and waste cost per store (for Power BI) |
 # MAGIC
-# MAGIC **Forecast in this version:** a simple baseline (average of the same weekday over the last
-# MAGIC 4 weeks, adjusted for promotions and closed days). The ML model replaces it on day 4;
-# MAGIC everything else stays the same.
+# MAGIC **History:** the first four tables keep every `run_date`. A run replaces only its own day
+# MAGIC (Delta `replaceWhere`), so re-running a day is safe and earlier mornings are never lost.
 
 # COMMAND ----------
 
@@ -47,9 +46,21 @@ else:
     run_date = spark.table(t("silver", "inventory_lots")).agg(F.max("snapshot_date")).first()[0]
 print(f"Building Gold for run_date = {run_date}")
 
+
+def save_day(df, name):
+    """Write one run_date to a Gold table, keeping all other days. Returns that day's rows."""
+    target = t("gold", name)
+    writer = df.write.format("delta")
+    if spark.catalog.tableExists(target):
+        # one transaction: replace this run_date only; re-running a day never duplicates it
+        writer.mode("overwrite").option("replaceWhere", f"run_date = DATE'{run_date}'").saveAsTable(target)
+    else:
+        writer.mode("append").saveAsTable(target)
+    return spark.table(target).where(F.col("run_date") == F.lit(run_date))
+
 # COMMAND ----------
 
-# MAGIC %md ## 1. Demand forecast (baseline)
+# MAGIC %md ## 1. Demand forecast (ML when available, baseline as fallback)
 
 # COMMAND ----------
 
@@ -59,7 +70,7 @@ promotions = spark.table(t("silver", "promotions"))
 products = spark.table(t("silver", "products"))
 stores = spark.table(t("silver", "stores"))
 
-# Same weekday, last 4 weeks, normal (non-promotion) days only
+# Baseline: same weekday, last 4 weeks, normal (non-promotion) days only
 recent = (sales.where(F.col("sale_date") >= F.date_sub(F.lit(run_date), 28))
           .where(~F.col("promo_flag"))
           .withColumn("weekday", F.dayofweek("sale_date")))
@@ -90,6 +101,7 @@ forecast = (stores.select("store_id").crossJoin(products.select("product_id")).c
             .select(F.lit(run_date).alias("run_date"), "store_id", "product_id", "target_date", "horizon",
                     F.round("forecast_units", 2).alias("forecast_units"),
                     F.lit("baseline_weekday_4w").alias("method")))
+
 # Step 8: use the machine-learning forecast when forecast_ml has produced one for this run_date
 ml_table = t("gold", "demand_forecast_ml")
 if spark.catalog.tableExists(ml_table):
@@ -98,8 +110,9 @@ if spark.catalog.tableExists(ml_table):
         forecast = ml.select("run_date", "store_id", "product_id", "target_date", "horizon",
                              F.col("forecast_units").cast("double").alias("forecast_units"), "method")
 print("Forecast method used:", forecast.select("method").first()[0])
-forecast.write.format("delta").mode("overwrite").option("overwriteSchema", "true").saveAsTable(t("gold", "demand_forecast"))
-print(f"demand_forecast: {spark.table(t('gold', 'demand_forecast')).count():,} rows")
+
+forecast = save_day(forecast, "demand_forecast")
+print(f"demand_forecast: {forecast.count():,} rows for {run_date}")
 
 # COMMAND ----------
 
@@ -111,7 +124,7 @@ lots_pd = (spark.table(t("silver", "inventory_lots"))
            .where(F.col("snapshot_date") == F.lit(run_date))
            .select("store_id", "product_id", "lot_id", "date_type", "expiry_date", "qty_on_hand", "days_to_expiry")
            .toPandas())
-fc_pd = spark.table(t("gold", "demand_forecast")).select("store_id", "product_id", "target_date", "forecast_units").toPandas()
+fc_pd = forecast.select("store_id", "product_id", "target_date", "forecast_units").toPandas()   # this run_date only
 fc = {(r.store_id, r.product_id, r.target_date): r.forecast_units for r in fc_pd.itertuples()}
 
 
@@ -162,8 +175,8 @@ lot_risk = (spark.createDataFrame(risk_pd)
                                   "unit_price_eur", "weight_kg", "donatable"), "product_id")
             .withColumn("value_at_risk_eur", F.round(F.col("expected_surplus") * F.col("unit_cost_eur"), 2))
             .withColumn("kg_at_risk", F.round(F.col("expected_surplus") * F.col("weight_kg"), 1)))
-lot_risk.write.format("delta").mode("overwrite").option("overwriteSchema", "true").saveAsTable(t("gold", "fct_lot_risk"))
-display(spark.table(t("gold", "fct_lot_risk")).groupBy("risk_level").agg(
+lot_risk = save_day(lot_risk, "fct_lot_risk")
+display(lot_risk.groupBy("risk_level").agg(
     F.count("*").alias("lots"), F.round(F.sum("expected_surplus"), 0).alias("units_at_risk"),
     F.round(F.sum("value_at_risk_eur"), 0).alias("eur_at_risk")))
 
@@ -194,11 +207,12 @@ why = F.format_string("%d on hand, about %d will sell by %s, %d at risk (EUR %.0
                       F.col("qty_on_hand").cast("int"), F.round("expected_sales_before_expiry").cast("int"),
                       when_text, F.round("expected_surplus").cast("int"), F.col("value_at_risk_eur").cast("double"))
 
-ranked = (spark.table(t("gold", "fct_lot_risk"))
+# Ranking, stated explicitly: HIGH before MEDIUM, then use-by (TGT) before the rest, then most euros at risk
+ranked = (lot_risk
           .where(F.col("risk_level").isin("HIGH", "MEDIUM"))
+          .withColumn("_risk_order", F.when(F.col("risk_level") == "HIGH", 0).otherwise(1))
           .withColumn("_prio", F.when(F.col("date_type") == "TGT", 0).otherwise(1)))
-w = Window.partitionBy("store_id").orderBy(
-    F.col("risk_level"), "_prio", F.col("value_at_risk_eur").desc())        # HIGH sorts before MEDIUM
+w = Window.partitionBy("store_id").orderBy("_risk_order", "_prio", F.col("value_at_risk_eur").desc())
 
 alerts = (ranked.withColumn("alert_rank", F.row_number().over(w))
           .where(F.col("alert_rank") <= MAX_ALERTS_PER_STORE)
@@ -209,8 +223,8 @@ alerts = (ranked.withColumn("alert_rank", F.row_number().over(w))
                   "qty_on_hand", "expected_sales_before_expiry", "expected_surplus",
                   "value_at_risk_eur", "kg_at_risk", "donatable",
                   action.alias("recommended_action"), why.alias("why")))
-alerts.write.format("delta").mode("overwrite").option("overwriteSchema", "true").saveAsTable(t("gold", "fct_alerts"))
-display(spark.table(t("gold", "fct_alerts")).orderBy("store_id", "alert_rank")
+alerts = save_day(alerts, "fct_alerts")
+display(alerts.orderBy("store_id", "alert_rank")
         .select("store_id", "alert_rank", "risk_level", "product_name", "why", "recommended_action"))
 
 # COMMAND ----------
@@ -226,7 +240,7 @@ sold = (spark.table(t("silver", "sales")).where((F.col("sale_date") >= last28) &
         .groupBy("store_id", "product_id").agg(F.sum("units_sold").alias("sold_28d")))
 wasted = (spark.table(t("silver", "waste")).where((F.col("waste_date") >= last28) & (F.col("waste_date") < F.lit(run_date)))
           .groupBy("store_id", "product_id").agg(F.sum("qty").alias("wasted_28d")))
-next7 = (spark.table(t("gold", "demand_forecast")).where(F.col("horizon") <= 7)
+next7 = (forecast.where(F.col("horizon") <= 7)                      # this run_date's forecast only
          .groupBy("store_id", "product_id").agg(F.round(F.sum("forecast_units") / 7, 1).alias("forecast_per_day")))
 
 orders = (delivered.join(sold, ["store_id", "product_id"], "full").join(wasted, ["store_id", "product_id"], "left")
@@ -242,11 +256,12 @@ orders = (delivered.join(sold, ["store_id", "product_id"], "full").join(wasted, 
                                              F.col("wasted_28d").cast("int"), F.col("waste_share") * 100,
                                              F.coalesce("forecast_per_day", F.lit(0.0)).cast("double")))
           .withColumn("run_date", F.lit(run_date)))
-orders.write.format("delta").mode("overwrite").option("overwriteSchema", "true").saveAsTable(t("gold", "fct_order_recommendations"))
+orders = save_day(orders, "fct_order_recommendations")
+print(f"fct_order_recommendations: {orders.count():,} rows for {run_date}")
 
 # COMMAND ----------
 
-# MAGIC %md ## 5. Daily KPIs per store (for Power BI)
+# MAGIC %md ## 5. Daily KPIs per store (for Power BI) - rebuilt from all of Silver, so it is already a full history
 
 # COMMAND ----------
 

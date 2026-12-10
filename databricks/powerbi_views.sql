@@ -1,4 +1,4 @@
--- FreshTrack step 9: tidy views for Power BI (run once in the Databricks SQL editor).
+-- FreshTrack: tidy views for Power BI (run in the Databricks SQL editor after every change to this file).
 -- Views always show the latest data, so they never need to be re-run after a pipeline run.
 -- Power BI imports these and joins them in a star: dim_* tables around the fact views.
 
@@ -28,17 +28,27 @@ SELECT cal_date AS date,
        cal_date >= DATE'2026-12-01' AS freshtrack_live      -- go-live date (FreshTrack alerts start)
 FROM silver.calendar;
 
--- ---------------------------------------------------------------- page 1: this morning
+-- ---------------------------------------------------------------- page 1: this morning (latest run only)
 CREATE OR REPLACE VIEW gold.vw_alerts AS
 SELECT a.run_date, a.store_id, a.alert_rank, a.risk_level, a.product_id, a.lot_id,
        a.date_type, a.expiry_date, a.days_to_expiry, a.qty_on_hand,
        a.expected_sales_before_expiry, a.expected_surplus,
        CAST(a.value_at_risk_eur AS DOUBLE) AS value_at_risk_eur, a.kg_at_risk,
        a.donatable, a.recommended_action, a.why
-FROM gold.fct_alerts a;
+FROM gold.fct_alerts a
+WHERE a.run_date = (SELECT MAX(run_date) FROM gold.fct_alerts);
 
 CREATE OR REPLACE VIEW gold.vw_orders AS
-SELECT * FROM gold.fct_order_recommendations;
+SELECT *
+FROM gold.fct_order_recommendations
+WHERE run_date = (SELECT MAX(run_date) FROM gold.fct_order_recommendations);
+
+-- every morning's alerts (for alert accuracy and trends)
+CREATE OR REPLACE VIEW gold.vw_alerts_history AS
+SELECT a.run_date, a.store_id, a.alert_rank, a.risk_level, a.product_id, a.lot_id,
+       a.date_type, a.expiry_date, a.qty_on_hand, a.expected_surplus,
+       CAST(a.value_at_risk_eur AS DOUBLE) AS value_at_risk_eur, a.kg_at_risk, a.recommended_action
+FROM gold.fct_alerts a;
 
 -- ---------------------------------------------------------------- page 2: waste over time
 CREATE OR REPLACE VIEW gold.vw_kpi_daily AS
