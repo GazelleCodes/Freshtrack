@@ -2,21 +2,29 @@
 # MAGIC %md
 # MAGIC # FreshTrack - Bronze load
 # MAGIC
-# MAGIC Reads one landing folder from the volume and appends every file to its Bronze Delta table.
+# MAGIC Reads one landing folder from the volume and writes every file to its Bronze Delta table.
 # MAGIC
 # MAGIC * **Bronze keeps data exactly as received**: every column stays text. Types, rules and
 # MAGIC   cleaning happen in Silver.
 # MAGIC * Each row gets 4 extra columns: `_batch` (folder name), `_load_date`, `_source_file`, `_ingested_at`.
-# MAGIC * **Idempotent**: loading the same folder twice replaces that batch instead of duplicating it.
+# MAGIC * **Idempotent and atomic**: loading a folder replaces that batch in ONE transaction
+# MAGIC   (Delta `replaceWhere`). If the write fails, the old rows of that batch are still there;
+# MAGIC   other batches (e.g. the backfill) are never touched.
 # MAGIC
 # MAGIC Parameters: `catalog` (freshtrack) and `folder` (`backfill` or `dt=YYYY-MM-DD`).
 
 # COMMAND ----------
 
+import re
+
 dbutils.widgets.text("catalog", "freshtrack")
 dbutils.widgets.text("folder", "backfill")
-catalog = dbutils.widgets.get("catalog")
-folder = dbutils.widgets.get("folder")
+catalog = dbutils.widgets.get("catalog").strip()
+folder = dbutils.widgets.get("folder").strip()
+
+# The folder name goes into a filter, so only accept the two valid shapes
+if not re.fullmatch(r"backfill|dt=\d{4}-\d{2}-\d{2}", folder):
+    raise ValueError(f"folder must be 'backfill' or 'dt=YYYY-MM-DD', got {folder!r}")
 
 TABLES = [
     "sales_daily", "inventory_snapshot", "deliveries", "waste_log", "markdowns",
@@ -52,11 +60,13 @@ for table in TABLES:
         .withColumn("_ingested_at", F.current_timestamp())
     )
     target = f"{catalog}.bronze.{table}"
+    writer = df.write.format("delta")
     if spark.catalog.tableExists(target):
-        # remove this batch first: re-running the same folder never creates duplicates,
-        # and other batches (e.g. the backfill) are never touched
-        spark.sql(f"DELETE FROM {target} WHERE _batch = '{folder}'")
-    df.write.format("delta").mode("append").saveAsTable(target)
+        # One transaction: replace only this batch's rows. Re-running never duplicates,
+        # a failed run leaves the previous version in place, other batches are untouched.
+        writer.mode("overwrite").option("replaceWhere", f"_batch = '{folder}'").saveAsTable(target)
+    else:
+        writer.mode("append").saveAsTable(target)      # first load ever: create the table
     rows = spark.table(target).where(F.col("_batch") == folder).count()
     results.append((table, rows))
     print(f"{table:<20} {rows:>9,} rows")
