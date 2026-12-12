@@ -18,14 +18,18 @@ from ft_pipeline import dbx  # noqa: E402
 from ft_pipeline.daily import JOB_NAME  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-STEPS = [("bronze", "bronze_load"), ("silver", "silver_build"), ("forecast", "forecast_ml"), ("gold", "gold_build")]
+# The daily job: these tasks run in this order
+STEPS = [("bronze", "bronze_load"), ("silver", "silver_build"), ("forecast", "forecast_ml"),
+         ("gold", "gold_build"), ("accuracy", "alert_accuracy")]
+# Copied to Databricks too, but run by hand (not part of the daily job)
+EXTRA_NOTEBOOKS = ["backfill_gold"]
 
 
 def main() -> None:
     w = dbx.client()
     folder = f"/Users/{w.current_user.me().user_name}/freshtrack_jobs"
     w.workspace.mkdirs(folder)
-    for _, name in STEPS:
+    for name in [n for _, n in STEPS] + EXTRA_NOTEBOOKS:
         source = (ROOT / "databricks" / "jobs" / f"{name}.py").read_bytes()
         w.workspace.import_(path=f"{folder}/{name}", content=base64.b64encode(source).decode(),
                             format=workspace.ImportFormat.SOURCE, language=workspace.Language.PYTHON,
