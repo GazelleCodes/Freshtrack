@@ -68,7 +68,7 @@ def build_panel(sales, calendar, promotions, products, weather) -> pd.DataFrame:
     p["category"] = p["product_id"].map(cats)
     for col, src in [("store_code", "store_id"), ("product_code", "product_id"), ("category_code", "category")]:
         p[col] = p[src].astype("category").cat.codes
-    p["weekday"] = p["date"].dt.weekday
+    p["weekday"] = p["date"].dt.day_of_week
     p["day_of_year"] = p["date"].dt.day_of_year
     xmas = pd.to_datetime(p["date"].dt.year.astype(str) + "-12-25")
     p["days_to_christmas"] = (xmas - p["date"]).dt.days.clip(-1, 10)

@@ -63,8 +63,8 @@ def test_forecast_ignores_sales_from_run_date_onward(panel):
 def test_model_learns_busy_saturdays(panel):
     out, _ = fc.forecast(panel, RUN)
     p01 = out[(out["store_id"] == "ST01") & (out["product_id"] == "P01")]
-    sat = p01[pd.to_datetime(p01["target_date"]).dt.weekday == 5]["forecast_units"].mean()
-    other = p01[pd.to_datetime(p01["target_date"]).dt.weekday.isin([0, 1, 2])]["forecast_units"].mean()
+    sat = p01[pd.to_datetime(p01["target_date"]).dt.day_of_week == 5]["forecast_units"].mean()
+    other = p01[pd.to_datetime(p01["target_date"]).dt.day_of_week.isin([0, 1, 2])]["forecast_units"].mean()
     assert sat > other * 1.2
 
 
