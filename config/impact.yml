@@ -71,5 +71,7 @@ replay:
   seeds: [42, 43, 44]            # each scenario is replayed 3 times with different random seeds
   warmup_start: 2025-11-01       # both scenarios run old habits until go-live (stock and sales history)
   foodbank_collect_share: 0.6    # share of offered donatable surplus that the food bank actually collects
-  markdown_pct: 50               # FreshTrack's "discount 50% now" for lots at risk (old habit: 35% on last day)
-  service_z_grid: [1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0]   # safety-stock levels tried during calibration
+  markdown_pct: 50               # FreshTrack's "discount 50% now" for lots at risk (old habit: 35% on the last day)
+  # Safety-stock levels tried during calibration. The margin is chosen PER CATEGORY: the smallest z
+  # whose lost sales in that category are no worse than the old habits (bread, delivered daily, needs less).
+  service_z_grid: [0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0]

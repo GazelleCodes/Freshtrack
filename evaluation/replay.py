@@ -15,7 +15,7 @@ Fairness rules:
   * Common random numbers: every store x product has its own random stream, so scenarios differ only
     because of the policy, not because of luck. Each scenario is repeated with 3 seeds.
   * The ML model is trained ONCE on history before go-live and never sees the replay period.
-  * The safety margin (z) is chosen on Sep-Nov 2026 with a model trained up to 1 Sep 2026,
+  * The safety margin (z) is chosen PER CATEGORY on Sep-Nov 2026 with a model trained up to 1 Sep 2026,
     i.e. before and separately from the period that is reported, so the result is not tuned on itself.
 """
 import math
@@ -129,12 +129,18 @@ class FreshTrackPolicy:
     go_live: date = config.GO_LIVE
     forecast_orders: bool = True        # order with the ML forecast
     act_on_alerts: bool = True          # earlier discounts + food-bank donations
-    z: float = 1.0                      # safety stock: z x standard deviation of demand over the cover days
+    z: float | dict = 1.0               # safety stock: one number for all, or {category: z}
     dispersion: float = 2.0             # demand variance = dispersion x mean (demand is more variable than Poisson)
     markdown_pct: int = REPLAY["markdown_pct"]
     foodbank_share: float = REPLAY["foodbank_collect_share"]
     habit: HabitPolicy = field(default_factory=HabitPolicy)
     _surplus: dict = field(default_factory=dict, repr=False)
+
+    def z_for(self, category: str) -> float:
+        """The safety margin for one category (a single number applies to every category)."""
+        if isinstance(self.z, dict):
+            return float(self.z.get(category, max(self.z.values())))     # unknown category: the safest margin
+        return float(self.z)
 
     def _forecast(self, ctx, run_date):
         p = ctx["product"]
@@ -150,7 +156,7 @@ class FreshTrackPolicy:
         last_day = min(following, delivery + timedelta(days=shelf_life))
         cover = [delivery + timedelta(days=i) for i in range((last_day - delivery).days)]
         mu = sum(fcast.get(d, 0.0) for d in cover)
-        target = mu + self.z * math.sqrt(self.dispersion * mu)
+        target = mu + self.z_for(ctx["product"]["category"]) * math.sqrt(self.dispersion * mu)
         need = max(0.0, target - stock_at_arrival)
         return int(math.ceil(need / case_size)) * case_size          # suppliers still deliver full cases
 
@@ -201,7 +207,7 @@ def train_model(sales_history: pd.DataFrame, calendar, promotions, products, wea
     return fc.train(feats, use_weather=False), panel
 
 
-def make_policy(name: str, forecaster: Forecaster, go_live: date, z: float):
+def make_policy(name: str, forecaster: Forecaster, go_live: date, z):
     if name == "old_habits":
         return HabitPolicy()
     return FreshTrackPolicy(forecaster, go_live=go_live, z=z,
@@ -270,23 +276,49 @@ def measure(frames: dict, products: pd.DataFrame, start: date, end: date) -> dic
 
 
 def by_category(frames: dict, products: pd.DataFrame, start: date, end: date) -> pd.DataFrame:
-    ws = frames["waste"]
-    ws = ws[(ws["waste_date"] >= start) & (ws["waste_date"] <= end) & (ws["outcome"] == "discarded")]
+    """Per category, for days from start to end: discarded kg, waste rate and lost sales (empty shelves)."""
     p = products.set_index("product_id")
-    return (ws.assign(category=ws["product_id"].map(p["category"]),
-                      kg=ws["qty"] * ws["product_id"].map(p["weight_kg"]))
-            .groupby("category", as_index=False)["kg"].sum().rename(columns={"kg": "discarded_kg"}))
+
+    def window(df, col):
+        d = df[(df[col] >= start) & (df[col] <= end)]
+        return d.assign(category=d["product_id"].map(p["category"]))
+
+    dl = window(frames["deliveries"], "delivery_date")
+    ws = window(frames["waste"], "waste_date")
+    tr = window(frames["truth"], "truth_date")
+    disc = ws[ws["outcome"] == "discarded"]
+    out = pd.DataFrame({
+        "units_delivered": dl.groupby("category")["qty_received"].sum(),
+        "units_discarded": disc.groupby("category")["qty"].sum(),
+        "discarded_kg": (disc["qty"] * disc["product_id"].map(p["weight_kg"])).groupby(disc["category"]).sum(),
+        "true_demand": tr.groupby("category")["true_demand"].sum(),
+        "lost_sales": tr.groupby("category")["lost_sales"].sum(),
+    }).fillna(0)
+    out["waste_rate_pct"] = 100 * out["units_discarded"] / out["units_delivered"].clip(lower=1)
+    out["lost_sales_pct"] = 100 * out["lost_sales"] / out["true_demand"].clip(lower=1)
+    out.index.name = "category"
+    return out.reset_index()
 
 
 def choose_z(table: pd.DataFrame, old_lost_sales_pct: float) -> float:
-    """Smallest safety margin whose lost sales are no worse than the old habits (on a separate period).
-
-    Calibrated on the full FreshTrack policy (forecast orders + alerts), the scenario that is reported."""
+    """One margin for everything: the smallest z whose lost sales are no worse than the old habits."""
     ok = table[table["lost_sales_pct"] <= old_lost_sales_pct]
     if ok.empty:
         raise RuntimeError("No safety margin in service_z_grid keeps lost sales at the old-habits level; "
                            "add larger values to config/impact.yml")
     return float(ok["z"].min())
+
+
+def choose_z_per_category(cal_cat: pd.DataFrame) -> dict:
+    """Per category: the smallest z whose lost sales in that category are no worse than the old habits.
+
+    cal_cat has one row per category x z with lost_sales_pct and old_habits_lost_sales_pct (calibration
+    period). If no z is good enough for a category, its largest z is used (the safest choice)."""
+    chosen = {}
+    for category, g in cal_cat.groupby("category"):
+        ok = g[g["lost_sales_pct"] <= g["old_habits_lost_sales_pct"] + 1e-9]
+        chosen[category] = float(ok["z"].min()) if not ok.empty else float(g["z"].max())
+    return chosen
 
 
 # --------------------------------------------------------------------------------------

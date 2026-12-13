@@ -114,3 +114,29 @@ def test_runs_do_not_share_forecasts(setup):
     setup[2].reset()
     clean = run(setup, "freshtrack", seed=99)
     pd.testing.assert_frame_equal(after_other["deliveries"], clean["deliveries"])
+def test_safety_margin_per_category(setup):
+    """A {category: z} table: minced beef (meat_fish) gets its own margin, other categories theirs."""
+    demand, _, forecaster, products = setup
+    forecaster.reset()
+    store = pd.Series({"store_id": "ST01"})
+    product = products.set_index("product_id").loc["P28"].copy()        # minced beef, category meat_fish
+    product["product_id"] = "P28"
+    plan = demand.query("store_id == 'ST01' and product_id == 'P28'").set_index("demand_date")
+    args = dict(recent_sales=[30] * 7, stock_at_arrival=0, days_to_cover=2, case_size=6, shelf_life=5,
+                day=date(2026, 12, 7), delivery_day=date(2026, 12, 8), following=date(2026, 12, 10),
+                store=store, product=product, sales_by_date={}, plan=plan)
+    small = replay.make_policy("forecast_orders", forecaster, GO_LIVE, z={"meat_fish": 0.0, "bakery": 4.0})
+    large = replay.make_policy("forecast_orders", forecaster, GO_LIVE, z={"meat_fish": 4.0, "bakery": 0.0})
+    assert small.order_qty(**args) == 24                     # 2 days x 10, no margin, rounded up to cases of 6
+    assert large.order_qty(**args) > 24                      # same product, bigger margin for its category
+
+
+def test_choose_z_per_category():
+    """Per category, the smallest z whose empty shelves are no worse than the old habits."""
+    cal = pd.DataFrame({
+        "category": ["bakery"] * 3 + ["dairy"] * 3,
+        "z": [0.0, 1.0, 2.0] * 2,
+        "lost_sales_pct": [2.0, 1.0, 0.5, 3.0, 2.0, 1.0],
+        "old_habits_lost_sales_pct": [1.2] * 3 + [1.5] * 3,
+    })
+    assert replay.choose_z_per_category(cal) == {"bakery": 1.0, "dairy": 2.0}
