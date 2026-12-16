@@ -428,7 +428,7 @@ class Component extends DCLogic {
     const live = window.FT_LIVE;
     if (!live) return sample;
     // live alerts from the pipeline; the history and impact figures stay sample data
-    return live.stores.map((st, i) => Object.assign({}, sample[i % sample.length], { id: st.id, name: st.name, alerts: st.alerts }));
+    return live.stores.map((st, i) => Object.assign({}, sample[i % sample.length], { id: st.id, name: String(st.name).replace(/^FreshTrack\s+/i, ''), alerts: st.alerts }));
   }
   sampleStores() {
     const A = (id, name, level, date, when, onHand, sell, risk, eur, kg, donatable, short, action, safety) =>
