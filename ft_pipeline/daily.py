@@ -61,3 +61,8 @@ def send_alerts(run_date: date) -> None:
     """Send for real unless FRESHTRACK_EMAIL_DRY_RUN=true (then .eml files go to outbox/)."""
     from ft_pipeline import alerts
     alerts.main(run_date, send=True)
+
+def publish_to_app(run_date: date) -> None:
+    """Put this morning's alerts in the store-manager app (docs/app/alerts.json on GitHub)."""
+    from ft_pipeline import app_publish
+    app_publish.main(run_date) 

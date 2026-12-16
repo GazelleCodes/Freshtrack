@@ -1,7 +1,7 @@
 """FreshTrack daily pipeline: every morning at 06:00, Amsterdam time.
 
-    wait_for_export  ->  validate_and_upload  ->  run_lakehouse  ->  send_alerts
-    (until 06:15)        (BLOCK = stop)            (Bronze/Silver/Gold)  (managers + food bank)
+    wait_for_export -> validate_and_upload -> run_lakehouse -> send_alerts     (managers + food bank)
+                                                            -> publish_to_app  (store-manager app)
 
 The real work lives in ft_pipeline/daily.py (tested with pytest on Windows).
 To run it for another day: Trigger -> fill in run_date, e.g. 2026-12-01.
@@ -17,7 +17,7 @@ TZ = "Europe/Amsterdam"
 
 @dag(
     dag_id="freshtrack_daily",
-    description="Morning food-waste alerts: export -> checks -> lakehouse -> e-mail",
+    description="Morning food-waste alerts: export -> checks -> lakehouse -> e-mail + app",
     schedule=CronTriggerTimetable("0 6 * * *", timezone=TZ),
     start_date=pendulum.datetime(2026, 11, 1, tz=TZ),
     catchup=False,
@@ -62,8 +62,15 @@ def freshtrack_daily():
         from ft_pipeline import daily
         daily.send_alerts(date.fromisoformat(run_date))
 
+    @task
+    def publish_to_app(run_date: str) -> None:
+        from ft_pipeline import daily
+        daily.publish_to_app(date.fromisoformat(run_date))
+
     run_date = pick_run_date()
-    wait_for_export(run_date) >> validate_and_upload(run_date) >> run_lakehouse(run_date) >> send_alerts(run_date)
+    lakehouse = run_lakehouse(run_date)
+    wait_for_export(run_date) >> validate_and_upload(run_date) >> lakehouse
+    lakehouse >> [send_alerts(run_date), publish_to_app(run_date)]
 
 
 freshtrack_daily()

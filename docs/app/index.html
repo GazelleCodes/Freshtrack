@@ -45,7 +45,7 @@ button{font-family:inherit;cursor:pointer}button:focus-visible{outline:3px solid
       </div>
     </div>
     <div style="background: rgba(255,255,255,0.12); border-radius: 18px; padding: 14px 18px; display: flex; flex-direction: column; gap: 10px">
-      <span style="font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #7FC8A9">Ready at 06:02 · Wed 16 Dec</span>
+      <span style="font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #7FC8A9">Ready at {{readyTime}} · {{dayLabel}}</span>
       <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
         <div style="display: flex; flex-direction: column; gap: 2px"><span style="font-family: 'Space Grotesk', Inter, sans-serif; font-size: 28px; font-weight: 700">{{total}}</span><span style="font-size: 13px; color: #E2F3EA">alerts for today</span></div>
         <div style="display: flex; flex-direction: column; gap: 2px"><span style="font-family: 'Space Grotesk', Inter, sans-serif; font-size: 28px; font-weight: 700">€{{storeEurAll}}</span><span style="font-size: 13px; color: #E2F3EA">of food at risk</span></div>
@@ -55,7 +55,7 @@ button{font-family:inherit;cursor:pointer}button:focus-visible{outline:3px solid
   <div style="display: flex; flex-direction: column; gap: 10px">
     <button onClick="{{start}}" style="height: 56px; border: 0; border-radius: 16px; background: #FF6B4A; color: #1D2433; font-size: 17px; font-weight: 700">Start my morning</button>
     <button onClick="{{goHO}}" style="height: 44px; border: 0; background: transparent; color: #FFFFFF; font-size: 15px; font-weight: 600; text-decoration: underline">Head office: see all stores</button>
-    <span style="text-align: center; font-size: 12px; color: #CDEBDD">Prototype · sample data</span>
+    <span style="text-align: center; font-size: 12px; color: #CDEBDD">{{dataNote}}</span>
   </div>
 </div>
 </sc-if>
@@ -69,7 +69,7 @@ button{font-family:inherit;cursor:pointer}button:focus-visible{outline:3px solid
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
       </button>
       <div style="display: flex; flex-direction: column; gap: 2px">
-        <span style="font-size: 13px; color: #CDEBDD">Head office · Wed 16 Dec</span>
+        <span style="font-size: 13px; color: #CDEBDD">Head office · {{dayLabel}}</span>
         <h1 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 26px; font-weight: 700">All stores</h1>
       </div>
     </div>
@@ -89,7 +89,7 @@ button{font-family:inherit;cursor:pointer}button:focus-visible{outline:3px solid
     </div>
   </div>
   <div class="ft-scroll" style="flex: 1; min-height: 0; overflow-y: auto; padding: 14px 16px 20px; display: flex; flex-direction: column; gap: 10px">
-    <span style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #5B6478">4 stores · tap one to open it</span>
+    <span style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #5B6478">{{storeCountLabel}} · tap one to open it</span>
     <sc-for list="{{hoStores}}" as="h" hint-placeholder-count="4">
       <button onClick="{{h.pick}}" style="text-align: left; border: 0; background: #FFFFFF; border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 1px 2px rgba(16,40,30,0.08)">
         <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px; width: 100%">
@@ -124,7 +124,7 @@ button{font-family:inherit;cursor:pointer}button:focus-visible{outline:3px solid
         <sc-if value="{{fromHO}}" hint-placeholder-val="{{ false }}">
           <button onClick="{{goHO}}" style="border: 0; background: transparent; padding: 0; text-align: left; color: #7FC8A9; font-size: 13px; font-weight: 600">← All stores</button>
         </sc-if>
-        <span style="font-size: 13px; color: #CDEBDD">{{storeName}} · Wed 16 Dec</span>
+        <span style="font-size: 13px; color: #CDEBDD">{{storeName}} · {{dayLabel}}</span>
         <h1 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 26px; font-weight: 700">Good morning</h1>
       </div>
       <span style="font-size: 12px; font-weight: 600; background: #FF6B4A; color: #1D2433; padding: 6px 10px; border-radius: 999px">06:10</span>
@@ -145,7 +145,7 @@ button{font-family:inherit;cursor:pointer}button:focus-visible{outline:3px solid
     </div>
     <div style="display: flex; flex-direction: column; gap: 6px">
       <div style="height: 6px; border-radius: 999px; background: rgba(255,255,255,0.18); overflow: hidden"><div style="width: {{progressPct}}; height: 100%; border-radius: 999px; background: #7FC8A9"></div></div>
-      <span style="font-size: 11.5px; color: #CDEBDD">Updated 06:02 from last night's sales and this morning's stock</span>
+      <span style="font-size: 11.5px; color: #CDEBDD">Updated {{readyTime}} from last night's sales and this morning's stock</span>
     </div>
   </div>
   <div class="ft-scroll" style="flex: 1; min-height: 0; overflow-y: auto; padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 10px">
@@ -424,6 +424,13 @@ button{font-family:inherit;cursor:pointer}button:focus-visible{outline:3px solid
 class DCLogic { constructor(){ this.state = {}; } setState(o){ Object.assign(this.state, o); render(); } }
 class Component extends DCLogic {
   stores() {
+    const sample = this.sampleStores();
+    const live = window.FT_LIVE;
+    if (!live) return sample;
+    // live alerts from the pipeline; the history and impact figures stay sample data
+    return live.stores.map((st, i) => Object.assign({}, sample[i % sample.length], { id: st.id, name: st.name, alerts: st.alerts }));
+  }
+  sampleStores() {
     const A = (id, name, level, date, when, onHand, sell, risk, eur, kg, donatable, short, action, safety) =>
       ({ id, name, level, date, when, onHand, sell, risk, eur, kg, donatable, short, action, safety });
     return [
@@ -468,9 +475,11 @@ class Component extends DCLogic {
     const kinds = s.kinds || {};
     const qtys = s.qtys || {};
     const stores = this.stores();
-    const store = stores.find((x) => x.id === (s.store || 'rot'));
+    const store = stores.find((x) => x.id === s.store) || stores.find((x) => x.id === 'rot') || stores[0];
+    const liveData = window.FT_LIVE;
+    const dayLabel = liveData ? new Date(liveData.run_date + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '') : 'Wed 16 Dec';
     const dateLabels = { TGT: 'Use-by', THT: 'Best-before', NONE: 'No date' };
-    const share = (a) => Math.min(1, (qtys[a.id] != null ? qtys[a.id] : a.risk) / a.risk);
+    const share = (a) => a.risk > 0 ? Math.min(1, (qtys[a.id] != null ? qtys[a.id] : a.risk) / a.risk) : 1;
     const r1 = (x) => Math.round(x * 10) / 10;
     // live numbers for any store
     const live = (st) => {
@@ -506,7 +515,7 @@ class Component extends DCLogic {
         open: () => this.setState({ screen: 'detail', sel: a.id, toast: null, qty: a.risk, skipping: false })
       });
     });
-    const sel = list.find((a) => a.id === s.sel) || list[0];
+    const sel = list.find((a) => a.id === s.sel) || list[0] || { id: 'none', name: '', level: 'MEDIUM', risk: 0, onHand: 0, sell: 0, donatable: false, rank: 0 };
     const qty = (s.qty != null) ? s.qty : sel.risk;
     const mainLabel = sel.level === 'HIGH' ? 'Discounted ' + qty + ' packs' : 'Moved to the front';
     const secondLabel = sel.donatable ? 'Donated ' + qty + ' packs' : (sel.level === 'HIGH' ? 'Moved to front' : 'Discounted 20%');
@@ -546,7 +555,7 @@ class Component extends DCLogic {
       return {
         name: st.name,
         today: lv.handled + ' of ' + lv.total + ' handled',
-        todayPct: Math.round(lv.handled / lv.total * 100) + '%',
+        todayPct: (lv.total ? Math.round(lv.handled / lv.total * 100) : 100) + '%',
         eurOpen: '€' + lv.eurOpen + ' still at risk',
         waste: avg(st.rates).toFixed(1) + '% → ' + st.dec.toFixed(1) + '%',
         kg: sinceKg(st, lv) + ' kg',
@@ -573,6 +582,10 @@ class Component extends DCLogic {
       start: () => this.setState({ screen: 'today', fromHO: false }),
       goHO: go('ho'), goWelcome: () => this.setState({ screen: 'welcome', fromHO: false, toast: null }),
       fromHO: !!s.fromHO && screen === 'today', notFromHO: !(s.fromHO && screen === 'today'),
+      dayLabel: dayLabel,
+      readyTime: liveData ? liveData.updated_at : '06:02',
+      dataNote: liveData ? 'Alerts: live from this morning\'s pipeline run · history: sample data' : 'Prototype · sample data',
+      storeCountLabel: stores.length + ' stores',
       // head office
       hoStores: ho,
       hoKg: Math.round(stores.reduce((t, st, i) => t + sinceKg(st, hoLive[i]), 0)),
@@ -584,7 +597,7 @@ class Component extends DCLogic {
       alerts: list, sel: sel,
       highOpen: L.open.filter((a) => a.level === 'HIGH').length,
       eurOpen: L.eurOpen, handled: L.handled,
-      progressPct: Math.round(L.handled / L.total * 100) + '%',
+      progressPct: (L.total ? Math.round(L.handled / L.total * 100) : 100) + '%',
       allDone: L.open.length === 0,
       todayKg: r1(L.savedKg), todayEur: L.savedEur,
       openCount: L.open.length, hasOpenBadge: L.open.length > 0,
@@ -682,7 +695,8 @@ function render() {
   phone.querySelectorAll('.ft-scroll').forEach((e, i) => { if (keep[i] != null) e.scrollTop = keep[i]; });
   lastScreen = screen;
 }
-render();
+const boot = (data) => { window.FT_LIVE = data && Array.isArray(data.stores) && data.stores.length ? data : null; render(); };
+fetch('alerts.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null).then(boot);
 const fit = () => { const k = Math.min(1, (innerHeight - 32) / 844, (innerWidth - 32) / 390); phone.style.transform = innerWidth > 500 && k < 1 ? 'scale(' + k + ')' : ''; };
 addEventListener('resize', fit); fit();
 }
