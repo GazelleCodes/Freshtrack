@@ -1,0 +1,691 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FreshTrack store-manager app</title>
+<meta name="claude:search" content="A clickable phone app prototype for supermarket store managers. It lists this morning's food-waste alerts per store, lets the manager record what was done, shows a food bank notice, the impact week by week and month by month, and a head-office view comparing four stores. Green and coral mobile app mock-up with sample data.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#EDEDEA,#1F1F1E);--ink:light-dark(#1D2433,#E8E8E6)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;height:100dvh;overflow:hidden;display:flex;align-items:center;justify-content:center}
+button{font-family:inherit;cursor:pointer}button:focus-visible{outline:3px solid #FF6B4A;outline-offset:2px}
+.ft-scroll::-webkit-scrollbar{width:0}
+#phone{width:390px;height:844px;flex:none;overflow:hidden;background:#F3F6F4;box-shadow:0 1px 3px rgba(0,0,0,.12),0 12px 32px rgba(0,0,0,.10);transform-origin:center}
+#phone>div{width:100%!important;height:100%!important}
+@media (max-width:500px){#phone{width:100vw;height:100dvh;box-shadow:none;transform:none!important}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="phone"></div>
+<template id="tpl">
+<div style="width: 390px; height: 844px; box-sizing: border-box; display: flex; flex-direction: column; background: #F3F6F4; font-family: Inter, system-ui, sans-serif; color: #1D2433; position: relative; overflow: hidden">
+
+<!-- WELCOME -->
+<sc-if value="{{isWelcome}}" hint-placeholder-val="{{ false }}">
+<div class="ft-scroll" style="flex: 1; min-height: 0; overflow-y: auto; background: #0B5D45; color: #FFFFFF; padding: 40px 24px 28px; display: flex; flex-direction: column; justify-content: space-between; gap: 20px">
+  <div style="display: flex; flex-direction: column; gap: 18px">
+    <span style="width: 52px; height: 52px; border-radius: 16px; background: #7FC8A9; color: #0B5D45; display: flex; align-items: center; justify-content: center">
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.5 19 2c1 2 2 4.2 2 8 0 5.5-4.8 10-10 10Z"/><path d="M2 21c0-3 1.9-5.4 5.2-6.1 2.4-.5 4.9-2 5.8-3.9"/></svg>
+    </span>
+    <div style="display: flex; flex-direction: column; gap: 8px">
+      <h1 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 38px; line-height: 1.05; font-weight: 700">FreshTrack</h1>
+      <span style="font-size: 16px; line-height: 1.45; color: #E2F3EA">See which fresh food is at risk this morning, while there is still time to act.</span>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 8px">
+      <span style="font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #7FC8A9">Your store</span>
+      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+        <sc-for list="{{storeChips}}" as="c" hint-placeholder-count="4">
+          <button onClick="{{c.pick}}" style="height: 46px; border: 0; border-radius: 12px; background: {{c.bg}}; color: {{c.fg}}; font-size: 14px; font-weight: 600">{{c.name}}</button>
+        </sc-for>
+      </div>
+    </div>
+    <div style="background: rgba(255,255,255,0.12); border-radius: 18px; padding: 14px 18px; display: flex; flex-direction: column; gap: 10px">
+      <span style="font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #7FC8A9">Ready at 06:02 · Wed 16 Dec</span>
+      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+        <div style="display: flex; flex-direction: column; gap: 2px"><span style="font-family: 'Space Grotesk', Inter, sans-serif; font-size: 28px; font-weight: 700">{{total}}</span><span style="font-size: 13px; color: #E2F3EA">alerts for today</span></div>
+        <div style="display: flex; flex-direction: column; gap: 2px"><span style="font-family: 'Space Grotesk', Inter, sans-serif; font-size: 28px; font-weight: 700">€{{storeEurAll}}</span><span style="font-size: 13px; color: #E2F3EA">of food at risk</span></div>
+      </div>
+    </div>
+  </div>
+  <div style="display: flex; flex-direction: column; gap: 10px">
+    <button onClick="{{start}}" style="height: 56px; border: 0; border-radius: 16px; background: #FF6B4A; color: #1D2433; font-size: 17px; font-weight: 700">Start my morning</button>
+    <button onClick="{{goHO}}" style="height: 44px; border: 0; background: transparent; color: #FFFFFF; font-size: 15px; font-weight: 600; text-decoration: underline">Head office: see all stores</button>
+    <span style="text-align: center; font-size: 12px; color: #CDEBDD">Prototype · sample data</span>
+  </div>
+</div>
+</sc-if>
+
+<!-- HEAD OFFICE -->
+<sc-if value="{{isHO}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; flex: 1; min-height: 0">
+  <div style="padding: 20px 20px 18px; background: #0B5D45; color: #FFFFFF; display: flex; flex-direction: column; gap: 14px">
+    <div style="display: flex; align-items: center; gap: 10px">
+      <button onClick="{{goWelcome}}" aria-label="Back to start" style="width: 44px; height: 44px; border: 0; border-radius: 12px; background: rgba(255,255,255,0.12); color: #FFFFFF; display: flex; align-items: center; justify-content: center">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+      </button>
+      <div style="display: flex; flex-direction: column; gap: 2px">
+        <span style="font-size: 13px; color: #CDEBDD">Head office · Wed 16 Dec</span>
+        <h1 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 26px; font-weight: 700">All stores</h1>
+      </div>
+    </div>
+    <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+      <div style="background: rgba(255,255,255,0.12); border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px">
+        <span style="font-family: 'Space Grotesk', Inter, sans-serif; font-size: 22px; font-weight: 700">{{hoHandled}}/{{hoTotal}}</span>
+        <span style="font-size: 11.5px; color: #E2F3EA">handled today</span>
+      </div>
+      <div style="background: rgba(255,255,255,0.12); border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px">
+        <span style="font-family: 'Space Grotesk', Inter, sans-serif; font-size: 22px; font-weight: 700">{{hoKg}}</span>
+        <span style="font-size: 11.5px; color: #E2F3EA">kg saved since 1 Dec</span>
+      </div>
+      <div style="background: rgba(255,255,255,0.12); border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px">
+        <span style="font-family: 'Space Grotesk', Inter, sans-serif; font-size: 22px; font-weight: 700">€{{hoEur}}</span>
+        <span style="font-size: 11.5px; color: #E2F3EA">saved since 1 Dec</span>
+      </div>
+    </div>
+  </div>
+  <div class="ft-scroll" style="flex: 1; min-height: 0; overflow-y: auto; padding: 14px 16px 20px; display: flex; flex-direction: column; gap: 10px">
+    <span style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #5B6478">4 stores · tap one to open it</span>
+    <sc-for list="{{hoStores}}" as="h" hint-placeholder-count="4">
+      <button onClick="{{h.pick}}" style="text-align: left; border: 0; background: #FFFFFF; border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 1px 2px rgba(16,40,30,0.08)">
+        <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px; width: 100%">
+          <span style="font-size: 16px; font-weight: 600; color: #1D2433">{{h.name}}</span>
+          <span style="font-size: 12.5px; color: #5B6478">{{h.eurOpen}}</span>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 5px; width: 100%">
+          <div style="height: 6px; border-radius: 999px; background: #EEF1F4; overflow: hidden"><div style="width: {{h.todayPct}}; height: 100%; border-radius: 999px; background: #0B5D45"></div></div>
+          <span style="font-size: 12.5px; color: #3D4657">This morning: {{h.today}}</span>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; width: 100%">
+          <div style="display: flex; flex-direction: column; gap: 1px"><span style="font-size: 13.5px; font-weight: 700; color: #1D2433">{{h.waste}}</span><span style="font-size: 11px; color: #5B6478">thrown away, before → now</span></div>
+          <div style="display: flex; flex-direction: column; gap: 1px"><span style="font-size: 13.5px; font-weight: 700; color: #1D2433">{{h.kg}}</span><span style="font-size: 11px; color: #5B6478">saved since 1 Dec</span></div>
+          <div style="display: flex; flex-direction: column; gap: 1px"><span style="font-size: 13.5px; font-weight: 700; color: {{h.rateColor}}">{{h.rate}}</span><span style="font-size: 11px; color: #5B6478">alerts acted on</span></div>
+        </div>
+        <sc-if value="{{h.lowRate}}" hint-placeholder-val="{{ false }}">
+          <span style="font-size: 12.5px; font-weight: 600; color: #B3361A; background: #FFE3DC; border-radius: 10px; padding: 7px 10px">Acts on fewer alerts than the other stores: worth a visit</span>
+        </sc-if>
+        <span style="font-size: 12px; color: #5B6478">{{h.wrong}} "forecast looks wrong" reports since 1 Dec</span>
+      </button>
+    </sc-for>
+  </div>
+</div>
+</sc-if>
+
+<!-- TODAY -->
+<sc-if value="{{isToday}}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-direction: column; flex: 1; min-height: 0">
+  <div style="padding: 28px 20px 16px; background: #0B5D45; color: #FFFFFF; display: flex; flex-direction: column; gap: 14px">
+    <div style="display: flex; justify-content: space-between; align-items: center">
+      <div style="display: flex; flex-direction: column; gap: 2px">
+        <sc-if value="{{fromHO}}" hint-placeholder-val="{{ false }}">
+          <button onClick="{{goHO}}" style="border: 0; background: transparent; padding: 0; text-align: left; color: #7FC8A9; font-size: 13px; font-weight: 600">← All stores</button>
+        </sc-if>
+        <span style="font-size: 13px; color: #CDEBDD">{{storeName}} · Wed 16 Dec</span>
+        <h1 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 26px; font-weight: 700">Good morning</h1>
+      </div>
+      <span style="font-size: 12px; font-weight: 600; background: #FF6B4A; color: #1D2433; padding: 6px 10px; border-radius: 999px">06:10</span>
+    </div>
+    <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+      <div style="background: rgba(255,255,255,0.12); border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px">
+        <span style="font-family: 'Space Grotesk', Inter, sans-serif; font-size: 24px; font-weight: 700">{{highOpen}}</span>
+        <span style="font-size: 11.5px; color: #E2F3EA">high risk open</span>
+      </div>
+      <div style="background: rgba(255,255,255,0.12); border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px">
+        <span style="font-family: 'Space Grotesk', Inter, sans-serif; font-size: 24px; font-weight: 700">€{{eurOpen}}</span>
+        <span style="font-size: 11.5px; color: #E2F3EA">still at risk</span>
+      </div>
+      <div style="background: rgba(255,255,255,0.12); border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px">
+        <span style="font-family: 'Space Grotesk', Inter, sans-serif; font-size: 24px; font-weight: 700">{{handled}}/{{total}}</span>
+        <span style="font-size: 11.5px; color: #E2F3EA">handled</span>
+      </div>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 6px">
+      <div style="height: 6px; border-radius: 999px; background: rgba(255,255,255,0.18); overflow: hidden"><div style="width: {{progressPct}}; height: 100%; border-radius: 999px; background: #7FC8A9"></div></div>
+      <span style="font-size: 11.5px; color: #CDEBDD">Updated 06:02 from last night's sales and this morning's stock</span>
+    </div>
+  </div>
+  <div class="ft-scroll" style="flex: 1; min-height: 0; overflow-y: auto; padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 10px">
+    <sc-if value="{{allDone}}" hint-placeholder-val="{{ false }}">
+      <button onClick="{{goImpact}}" style="text-align: left; border: 0; background: #0B5D45; color: #FFFFFF; border-radius: 16px; padding: 16px; display: flex; align-items: center; gap: 14px">
+        <span style="width: 44px; height: 44px; flex: none; border-radius: 999px; background: #7FC8A9; color: #0B5D45; display: flex; align-items: center; justify-content: center">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+        </span>
+        <span style="display: flex; flex-direction: column; gap: 3px">
+          <span style="font-family: 'Space Grotesk', Inter, sans-serif; font-size: 18px; font-weight: 700">All alerts handled</span>
+          <span style="font-size: 13px; color: #E2F3EA; line-height: 1.4">{{todayKg}} kg and €{{todayEur}} saved this morning. See your impact →</span>
+        </span>
+      </button>
+    </sc-if>
+    <span style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #5B6478">Today's alerts · use-by first</span>
+    <sc-for list="{{alerts}}" as="a" hint-placeholder-count="6">
+      <button onClick="{{a.open}}" style="text-align: left; border: 0; background: #FFFFFF; border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 8px; box-shadow: 0 1px 2px rgba(16,40,30,0.08); opacity: {{a.cardOpacity}}">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%">
+          <span style="font-size: 16px; font-weight: 600; color: #1D2433">{{a.name}}</span>
+          <span style="font-size: 15px; font-weight: 700; color: #1D2433">{{a.eurText}}</span>
+        </div>
+        <div style="display: flex; gap: 6px; flex-wrap: wrap">
+          <span style="font-size: 11.5px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: {{a.levelBg}}; color: {{a.levelFg}}">{{a.level}}</span>
+          <span style="font-size: 11.5px; font-weight: 600; padding: 3px 8px; border-radius: 999px; background: #EEF1F4; color: #3D4657">{{a.dateLabel}} · {{a.when}}</span>
+        </div>
+        <span style="font-size: 13.5px; color: #3D4657; line-height: 1.4">{{a.why}}</span>
+        <sc-if value="{{a.isDone}}" hint-placeholder-val="{{ false }}">
+          <span style="display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: #0B5D45">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+            {{a.doneLabel}}
+          </span>
+        </sc-if>
+        <sc-if value="{{a.notDone}}" hint-placeholder-val="{{ true }}">
+          <span style="font-size: 13px; font-weight: 600; color: #B3361A">{{a.shortAction}} →</span>
+        </sc-if>
+      </button>
+    </sc-for>
+  </div>
+</div>
+</sc-if>
+
+<!-- DETAIL -->
+<sc-if value="{{isDetail}}" hint-placeholder-val="{{ false }}">
+<div class="ft-scroll" style="flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column">
+  <div style="padding: 20px 16px 8px; display: flex; align-items: center; gap: 8px">
+    <button onClick="{{goToday}}" aria-label="Back to today" style="width: 44px; height: 44px; border: 0; border-radius: 12px; background: #FFFFFF; display: flex; align-items: center; justify-content: center; color: #1D2433">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+    </button>
+    <span style="font-size: 14px; color: #5B6478">Alert {{sel.rank}} of {{total}}</span>
+  </div>
+  <div style="padding: 4px 20px 0; display: flex; flex-direction: column; gap: 10px">
+    <div style="display: flex; gap: 6px; flex-wrap: wrap">
+      <span style="font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: {{sel.levelBg}}; color: {{sel.levelFg}}">{{sel.level}} RISK</span>
+      <span style="font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: #FFFFFF; color: #3D4657">{{sel.dateLabel}} · {{sel.when}}</span>
+    </div>
+    <h2 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 28px; line-height: 1.15">{{sel.name}}</h2>
+  </div>
+  <div style="margin: 16px 16px 0; background: #FFFFFF; border-radius: 18px; padding: 18px; display: flex; flex-direction: column; gap: 14px">
+    <div style="display: flex; align-items: baseline; gap: 8px">
+      <span style="font-family: 'Space Grotesk', Inter, sans-serif; font-size: 40px; font-weight: 700; color: #B3361A">{{sel.risk}}</span>
+      <span style="font-size: 15px; color: #3D4657">packs at risk · {{sel.eurText}} · {{sel.kgText}}</span>
+    </div>
+    <div style="display: flex; height: 14px; border-radius: 999px; overflow: hidden; background: #EEF1F4">
+      <div style="width: {{sel.sellPct}}; background: #0B5D45"></div>
+      <div style="width: {{sel.riskPct}}; background: #FF6B4A"></div>
+    </div>
+    <div style="display: flex; justify-content: space-between; font-size: 12.5px; color: #3D4657">
+      <span style="display: flex; align-items: center; gap: 6px"><span style="width: 10px; height: 10px; border-radius: 3px; background: #0B5D45"></span>{{sel.sell}} will sell in time</span>
+      <span style="display: flex; align-items: center; gap: 6px"><span style="width: 10px; height: 10px; border-radius: 3px; background: #FF6B4A"></span>{{sel.risk}} left at expiry</span>
+    </div>
+    <span style="font-size: 14px; color: #3D4657; line-height: 1.45">{{sel.why}}, based on this morning's stock count and the sales forecast.</span>
+  </div>
+  <div style="margin: 12px 16px 0; background: #E6F2EC; border-radius: 18px; padding: 16px 18px; display: flex; flex-direction: column; gap: 6px">
+    <span style="font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #0B5D45">Recommended</span>
+    <span style="font-size: 16px; font-weight: 600; line-height: 1.4; color: #1D2433">{{sel.action}}</span>
+    <span style="font-size: 13px; color: #3D4657; line-height: 1.4">{{sel.safety}}</span>
+  </div>
+  <div style="padding: 16px 16px 20px; display: flex; flex-direction: column; gap: 10px">
+    <sc-if value="{{notSkipping}}" hint-placeholder-val="{{ true }}">
+    <div style="display: flex; flex-direction: column; gap: 10px">
+    <span style="font-size: 13px; font-weight: 600; color: #5B6478">What did you do?</span>
+    <div style="background: #FFFFFF; border-radius: 14px; padding: 8px 8px 8px 16px; display: flex; align-items: center; justify-content: space-between">
+      <span style="font-size: 14px; color: #3D4657">Packs</span>
+      <div style="display: flex; align-items: center; gap: 4px">
+        <button onClick="{{qtyDown}}" aria-label="One pack less" style="width: 44px; height: 44px; border: 0; border-radius: 12px; background: #EEF1F4; color: #1D2433; font-size: 22px; font-weight: 600">−</button>
+        <span style="min-width: 48px; text-align: center; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 22px; font-weight: 700">{{qty}}</span>
+        <button onClick="{{qtyUp}}" aria-label="One pack more" style="width: 44px; height: 44px; border: 0; border-radius: 12px; background: #EEF1F4; color: #1D2433; font-size: 22px; font-weight: 600">+</button>
+      </div>
+    </div>
+    <button onClick="{{recordMain}}" style="height: 54px; border: 0; border-radius: 14px; background: #0B5D45; color: #FFFFFF; font-size: 16px; font-weight: 600">{{mainLabel}}</button>
+    <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+      <button onClick="{{recordSecond}}" style="height: 50px; border: 1.5px solid #0B5D45; border-radius: 14px; background: #FFFFFF; color: #0B5D45; font-size: 15px; font-weight: 600">{{secondLabel}}</button>
+      <button onClick="{{openSkip}}" style="height: 50px; border: 1.5px solid #C9CFD6; border-radius: 14px; background: #FFFFFF; color: #3D4657; font-size: 15px; font-weight: 600">Not now</button>
+    </div>
+    </div>
+    </sc-if>
+    <sc-if value="{{skipping}}" hint-placeholder-val="{{ false }}">
+    <div style="background: #FFFFFF; border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 10px">
+      <span style="font-size: 15px; font-weight: 600">Why not now?</span>
+      <span style="font-size: 13px; color: #5B6478; line-height: 1.4">Your answer helps FreshTrack make better forecasts.</span>
+      <sc-for list="{{reasons}}" as="r" hint-placeholder-count="3">
+        <button onClick="{{r.pick}}" style="height: 48px; text-align: left; padding: 0 14px; border: 1.5px solid #C9CFD6; border-radius: 12px; background: #FFFFFF; color: #1D2433; font-size: 15px; font-weight: 500">{{r.label}}</button>
+      </sc-for>
+      <button onClick="{{closeSkip}}" style="height: 44px; border: 0; background: transparent; color: #0B5D45; font-size: 14px; font-weight: 600">Back</button>
+    </div>
+    </sc-if>
+  </div>
+</div>
+</sc-if>
+
+<!-- FOOD BANK -->
+<sc-if value="{{isFood}}" hint-placeholder-val="{{ false }}">
+<div class="ft-scroll" style="flex: 1; min-height: 0; overflow-y: auto; padding: 28px 16px 16px; display: flex; flex-direction: column; gap: 14px">
+  <div style="padding: 0 4px; display: flex; flex-direction: column; gap: 4px">
+    <h2 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 26px">Food bank</h2>
+    <span style="font-size: 14px; color: #3D4657">Donatable surplus that expires today</span>
+  </div>
+  <div style="background: #0B5D45; color: #FFFFFF; border-radius: 18px; padding: 18px; display: flex; justify-content: space-between; align-items: center">
+    <div style="display: flex; flex-direction: column; gap: 2px">
+      <span style="font-family: 'Space Grotesk', Inter, sans-serif; font-size: 34px; font-weight: 700">{{foodKg}} kg</span>
+      <span style="font-size: 13px; color: #E2F3EA">ready to collect today</span>
+    </div>
+    <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#7FC8A9" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7Z"/></svg>
+  </div>
+  <sc-for list="{{foodItems}}" as="f" hint-placeholder-count="2">
+    <div style="background: #FFFFFF; border-radius: 16px; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px">
+      <div style="display: flex; justify-content: space-between; gap: 8px">
+        <span style="font-size: 16px; font-weight: 600">{{f.name}}</span>
+        <span style="font-size: 15px; font-weight: 700">{{f.kgText}}</span>
+      </div>
+      <span style="font-size: 13px; color: #3D4657">{{f.risk}} packs · {{f.dateLabel}} · {{f.pickup}}</span>
+    </div>
+  </sc-for>
+  <sc-if value="{{notNotified}}" hint-placeholder-val="{{ true }}">
+    <button onClick="{{notify}}" style="height: 54px; border: 0; border-radius: 14px; background: #FF6B4A; color: #1D2433; font-size: 16px; font-weight: 700">Send notice to the food bank</button>
+  </sc-if>
+  <sc-if value="{{notified}}" hint-placeholder-val="{{ false }}">
+    <div style="background: #E6F2EC; border-radius: 14px; padding: 14px 16px; display: flex; align-items: center; gap: 10px; color: #0B5D45; font-size: 14px; font-weight: 600">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+      Notice sent at 06:14 · pickup before 17:00
+    </div>
+  </sc-if>
+  <span style="font-size: 12.5px; color: #5B6478; line-height: 1.45; padding: 0 4px">Use-by food is only offered on its last day and must be collected before closing. It is never given away after its date.</span>
+</div>
+</sc-if>
+
+<!-- IMPACT -->
+<sc-if value="{{isImpact}}" hint-placeholder-val="{{ false }}">
+<div class="ft-scroll" style="flex: 1; min-height: 0; overflow-y: auto; padding: 28px 16px 16px; display: flex; flex-direction: column; gap: 14px">
+  <div style="padding: 0 4px; display: flex; flex-direction: column; gap: 4px">
+    <h2 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 26px">Your impact</h2>
+    <span style="font-size: 14px; color: #3D4657">{{storeName}}</span>
+  </div>
+  <div role="tablist" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); background: #E3E7EB; border-radius: 12px; padding: 4px">
+    <button onClick="{{showWeek}}" style="height: 40px; border: 0; border-radius: 9px; background: {{weekTabBg}}; color: #1D2433; font-size: 14px; font-weight: 600">This week</button>
+    <button onClick="{{showMonths}}" style="height: 40px; border: 0; border-radius: 9px; background: {{monthsTabBg}}; color: #1D2433; font-size: 14px; font-weight: 600">Month by month</button>
+  </div>
+  <sc-if value="{{isMonths}}" hint-placeholder-val="{{ false }}">
+  <div style="display: flex; flex-direction: column; gap: 14px">
+    <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+      <div style="background: #0B5D45; color: #FFFFFF; border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 2px">
+        <span style="font-family: 'Space Grotesk', Inter, sans-serif; font-size: 32px; font-weight: 700">{{totalKg}}</span>
+        <span style="font-size: 13px; color: #E2F3EA">kg saved since 1 Dec</span>
+      </div>
+      <div style="background: #FFFFFF; border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 2px">
+        <span style="font-family: 'Space Grotesk', Inter, sans-serif; font-size: 32px; font-weight: 700">€{{totalEur}}</span>
+        <span style="font-size: 13px; color: #3D4657">kept out of the bin</span>
+      </div>
+    </div>
+    <div style="background: #FFFFFF; border-radius: 18px; padding: 16px 16px 12px; display: flex; flex-direction: column; gap: 12px">
+      <span style="font-size: 13px; font-weight: 600; color: #3D4657">kg thrown away per day, on average</span>
+      <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; align-items: end; height: 150px">
+        <sc-for list="{{months}}" as="m" hint-placeholder-count="4">
+          <div style="display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; height: 150px">
+            <span style="font-size: 12px; font-weight: 600; color: #3D4657">{{m.kg}}</span>
+            <div style="width: 100%; height: {{m.h}}; border-radius: 8px; background: {{m.color}}"></div>
+            <span style="font-size: 12px; color: #5B6478">{{m.name}}</span>
+          </div>
+        </sc-for>
+      </div>
+      <div style="display: flex; gap: 14px; font-size: 12px; color: #5B6478">
+        <span style="display: flex; align-items: center; gap: 6px"><span style="width: 10px; height: 10px; border-radius: 3px; background: #A9B1BC"></span>Before FreshTrack</span>
+        <span style="display: flex; align-items: center; gap: 6px"><span style="width: 10px; height: 10px; border-radius: 3px; background: #0B5D45"></span>With FreshTrack (Dec, so far)</span>
+      </div>
+    </div>
+    <div style="background: #FFFFFF; border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 10px">
+      <span style="font-size: 13px; font-weight: 600; color: #3D4657">Share of fresh food thrown away</span>
+      <sc-for list="{{months}}" as="m" hint-placeholder-count="4">
+        <div style="display: flex; align-items: center; gap: 10px; font-size: 14px">
+          <span style="width: 36px; color: #3D4657">{{m.name}}</span>
+          <div style="flex: 1; height: 8px; border-radius: 999px; background: #EEF1F4; overflow: hidden"><div style="width: {{m.wasteW}}; height: 100%; border-radius: 999px; background: {{m.color}}"></div></div>
+          <span style="width: 44px; text-align: right; font-weight: 700">{{m.waste}}</span>
+        </div>
+      </sc-for>
+    </div>
+    <div style="background: #FFFFFF; border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 10px">
+      <div style="display: flex; justify-content: space-between; font-size: 14px"><span style="color: #3D4657">Alerts handled since 1 Dec</span><span style="font-weight: 700">{{totalHandled}} of {{totalAlerts}}</span></div>
+      <div style="display: flex; justify-content: space-between; font-size: 14px"><span style="color: #3D4657">Given to the food bank since 1 Dec</span><span style="font-weight: 700">{{totalDonated}} kg</span></div>
+      <div style="display: flex; justify-content: space-between; font-size: 14px"><span style="color: #3D4657">"Forecast looks wrong" reports</span><span style="font-weight: 700">{{totalWrong}}</span></div>
+    </div>
+  </div>
+  </sc-if>
+  <sc-if value="{{isWeek}}" hint-placeholder-val="{{ true }}">
+  <div style="display: flex; flex-direction: column; gap: 14px">
+  <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+    <div style="background: #0B5D45; color: #FFFFFF; border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 2px">
+      <span style="font-family: 'Space Grotesk', Inter, sans-serif; font-size: 32px; font-weight: 700">{{weekKg}}</span>
+      <span style="font-size: 13px; color: #E2F3EA">kg of food saved</span>
+    </div>
+    <div style="background: #FFFFFF; border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 2px">
+      <span style="font-family: 'Space Grotesk', Inter, sans-serif; font-size: 32px; font-weight: 700">€{{weekEur}}</span>
+      <span style="font-size: 13px; color: #3D4657">kept out of the bin</span>
+    </div>
+  </div>
+  <div style="background: #FFFFFF; border-radius: 18px; padding: 16px 16px 12px; display: flex; flex-direction: column; gap: 12px">
+    <span style="font-size: 13px; font-weight: 600; color: #3D4657">kg saved per day</span>
+    <div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; align-items: end; height: 140px">
+      <sc-for list="{{days}}" as="d" hint-placeholder-count="7">
+        <div style="display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; height: 140px">
+          <span style="font-size: 11.5px; font-weight: 600; color: #3D4657">{{d.label}}</span>
+          <div style="width: 100%; height: {{d.h}}; border-radius: 8px; background: {{d.color}}"></div>
+          <span style="font-size: 11.5px; color: #5B6478">{{d.day}}</span>
+        </div>
+      </sc-for>
+    </div>
+  </div>
+  <div style="background: #FFFFFF; border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 10px">
+    <div style="display: flex; justify-content: space-between; font-size: 14px"><span style="color: #3D4657">Alerts handled</span><span style="font-weight: 700">{{weekHandled}}</span></div>
+    <div style="display: flex; justify-content: space-between; font-size: 14px"><span style="color: #3D4657">Given to the food bank</span><span style="font-weight: 700">{{weekDonated}} kg</span></div>
+    <div style="display: flex; justify-content: space-between; font-size: 14px"><span style="color: #3D4657">Mornings in a row</span><span style="font-weight: 700">5</span></div>
+  </div>
+  </div>
+  </sc-if>
+</div>
+</sc-if>
+
+<!-- TOAST -->
+<sc-if value="{{hasToast}}" hint-placeholder-val="{{ false }}">
+  <div role="status" style="position: absolute; left: 16px; right: 16px; bottom: 92px; background: #1D2433; color: #FFFFFF; border-radius: 14px; padding: 6px 6px 6px 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px; box-shadow: 0 8px 24px rgba(0,0,0,0.18)">
+    <span style="font-size: 14px">{{toast}}</span>
+    <button onClick="{{undo}}" style="height: 44px; padding: 0 14px; border: 0; border-radius: 10px; background: transparent; color: #7FC8A9; font-size: 14px; font-weight: 700">Undo</button>
+  </div>
+</sc-if>
+
+<!-- TAB BAR -->
+<sc-if value="{{showTabs}}" hint-placeholder-val="{{ true }}">
+<nav aria-label="Main" style="height: 76px; flex: none; background: #FFFFFF; border-top: 1px solid #E3E7EB; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 6px 8px 10px; box-sizing: border-box">
+  <button onClick="{{goWelcome}}" style="border: 0; background: transparent; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: #6B7384; font-size: 12px; font-weight: 600">
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-6 9 6v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M9 21v-7h6v7"/></svg>
+    Home
+  </button>
+  <button onClick="{{goToday}}" style="border: 0; background: transparent; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: {{tabTodayColor}}; font-size: 12px; font-weight: 600">
+    <span style="position: relative; display: flex">
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg>
+    <sc-if value="{{hasOpenBadge}}" hint-placeholder-val="{{ true }}"><span style="position: absolute; top: -5px; right: -10px; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 999px; background: #FF6B4A; color: #1D2433; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center">{{openCount}}</span></sc-if>
+    </span>
+    Today
+  </button>
+  <button onClick="{{goFood}}" style="border: 0; background: transparent; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: {{tabFoodColor}}; font-size: 12px; font-weight: 600">
+    <span style="position: relative; display: flex">
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7Z"/></svg>
+    <sc-if value="{{hasFoodBadge}}" hint-placeholder-val="{{ true }}"><span style="position: absolute; top: -5px; right: -10px; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 999px; background: #FF6B4A; color: #1D2433; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center">{{foodCount}}</span></sc-if>
+    </span>
+    Food bank
+  </button>
+  <button onClick="{{goImpact}}" style="border: 0; background: transparent; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: {{tabImpactColor}}; font-size: 12px; font-weight: 600">
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+    Impact
+  </button>
+</nav>
+</sc-if>
+</div>
+</template>
+<script>
+{
+class DCLogic { constructor(){ this.state = {}; } setState(o){ Object.assign(this.state, o); render(); } }
+class Component extends DCLogic {
+  stores() {
+    const A = (id, name, level, date, when, onHand, sell, risk, eur, kg, donatable, short, action, safety) =>
+      ({ id, name, level, date, when, onHand, sell, risk, eur, kg, donatable, short, action, safety });
+    return [
+      { id: 'ams', name: 'Amsterdam West', week: [13.1, 16.4], rates: [5.9, 5.7, 6.0], kgDay: [17.2, 16.8, 17.9], dec: 2.4, alertsSince: 78, handledSince: 71, wrong: 4, handledWeek: 14,
+        alerts: [
+          A('ams-chick', 'Chicken breast 2 pcs', 'HIGH', 'TGT', 'expires today', 40, 16, 24, 118, 9.6, false, 'Discount 50% now', 'Discount 50% now. What is left is discarded at closing.', 'Use-by: never sold or donated after 16 Dec.'),
+          A('ams-sand', 'Sandwiches', 'HIGH', 'TGT', 'expires today', 30, 12, 18, 63, 4, true, 'Discount 50%, then donate', 'Discount 50% now; offer what is left to the food bank.', 'Use-by: the food bank must collect it before closing today.'),
+          A('ams-milk', 'Fresh milk 1 L', 'HIGH', 'TGT', 'expires tomorrow', 60, 44, 16, 19, 16, false, 'Discount 30% today', 'Discount 30% today and move to the front.', 'Use-by: never sold or donated after 17 Dec.'),
+          A('ams-crois', 'Croissants', 'HIGH', 'THT', 'best before today', 48, 30, 18, 14, 1.1, true, 'Discount 50%, then donate', 'Discount 50% now; donate what is left after a quality check.', 'Best-before: a quality date, so it can still be donated.'),
+          A('ams-toma', 'Cherry tomatoes', 'MEDIUM', 'NONE', 'ripe until Friday', 36, 28, 8, 10, 2, false, 'Move to the front', 'Move to the front of the shelf, or 20% off.', 'Loose vegetables: no printed date, estimated from the delivery.')
+        ] },
+      { id: 'utr', name: 'Utrecht Centrum', week: [6.2, 7.9], rates: [5.1, 5.0, 5.3], kgDay: [10.6, 10.3, 11.0], dec: 3.1, alertsSince: 60, handledSince: 43, wrong: 3, handledWeek: 5,
+        alerts: [
+          A('utr-pasta', 'Fresh pasta meal', 'HIGH', 'TGT', 'expires today', 22, 10, 12, 54, 5, true, 'Discount 50%, then donate', 'Discount 50% now; offer what is left to the food bank.', 'Use-by: the food bank must collect it before closing today.'),
+          A('utr-bread', 'Wholegrain bread', 'HIGH', 'THT', 'best before today', 30, 17, 13, 25, 10.4, true, 'Discount 50%, then donate', 'Discount 50% now; donate what is left after a quality check.', 'Best-before: a quality date, so it can still be donated.'),
+          A('utr-cheese', 'Grated cheese', 'MEDIUM', 'THT', 'best before Saturday', 28, 22, 6, 15, 0.9, false, 'Move to the front', 'Move to the front of the shelf, or 20% off.', 'Best-before: a quality date, not a safety date.'),
+          A('utr-banana', 'Bananas', 'MEDIUM', 'NONE', 'ripe until Thursday', 70, 58, 12, 14, 12, false, 'Move to the front', 'Move to the front of the shelf, or 20% off.', 'Loose fruit: no printed date, estimated from the delivery.')
+        ] },
+      { id: 'rot', name: 'Rotterdam Noord', week: [9.6, 12.4], rates: [5.5, 5.4, 5.7], kgDay: [13.9, 13.5, 14.4], dec: 2.2, alertsSince: 88, handledSince: 77, wrong: 3, handledWeek: 11,
+        alerts: [
+          A('beef', 'Minced beef 500 g', 'HIGH', 'TGT', 'expires today', 34, 12, 22, 103, 11, false, 'Discount 50% now', 'Discount 50% now. What is left is discarded at closing.', 'Use-by: never sold or donated after 16 Dec.'),
+          A('salmon', 'Salmon fillet', 'HIGH', 'TGT', 'expires tomorrow', 18, 9, 9, 58, 2.3, false, 'Discount 30% today', 'Discount 30% today and move to the front.', 'Use-by: never sold or donated after 17 Dec.'),
+          A('salad', 'Mixed salad', 'HIGH', 'TGT', 'expires today', 26, 14, 12, 17, 3, true, 'Discount 50%, then donate', 'Discount 50% now; offer what is left to the food bank.', 'Use-by: the food bank must collect it before closing today.'),
+          A('baguette', 'Baguette', 'HIGH', 'THT', 'best before today', 40, 22, 18, 9, 4.5, true, 'Discount 50%, then donate', 'Discount 50% now; donate what is left after a quality check.', 'Best-before: a quality date, so it can still be donated.'),
+          A('straw', 'Strawberries 400 g', 'MEDIUM', 'NONE', 'ripe until Friday', 50, 40, 10, 12, 4, false, 'Move to the front', 'Move to the front of the shelf, or 20% off.', 'Loose fruit: no printed date, estimated from the delivery.'),
+          A('yog', 'Greek yoghurt', 'MEDIUM', 'THT', 'best before Friday', 24, 18, 6, 7, 3, false, 'Move to the front', 'Move to the front of the shelf, or 20% off.', 'Best-before: a quality date, not a safety date.')
+        ] },
+      { id: 'ein', name: 'Eindhoven Strijp', week: [7.4, 8.8], rates: [5.3, 5.2, 5.5], kgDay: [11.8, 11.4, 12.2], dec: 2.3, alertsSince: 72, handledSince: 63, wrong: 2, handledWeek: 9,
+        alerts: [
+          A('ein-chick', 'Chicken thighs', 'HIGH', 'TGT', 'expires tomorrow', 26, 14, 12, 66, 6, false, 'Discount 30% today', 'Discount 30% today and move to the front.', 'Use-by: never sold or donated after 17 Dec.'),
+          A('ein-wrap', 'Chicken wraps', 'HIGH', 'TGT', 'expires today', 20, 9, 11, 39, 2.5, true, 'Discount 50%, then donate', 'Discount 50% now; offer what is left to the food bank.', 'Use-by: the food bank must collect it before closing today.'),
+          A('ein-buns', 'Soft rolls 6 pcs', 'HIGH', 'THT', 'best before today', 35, 21, 14, 21, 4.2, true, 'Discount 50%, then donate', 'Discount 50% now; donate what is left after a quality check.', 'Best-before: a quality date, so it can still be donated.'),
+          A('ein-yog', 'Strawberry yoghurt', 'MEDIUM', 'THT', 'best before Friday', 30, 24, 6, 8, 3, false, 'Move to the front', 'Move to the front of the shelf, or 20% off.', 'Best-before: a quality date, not a safety date.'),
+          A('ein-lettuce', 'Bagged lettuce', 'MEDIUM', 'TGT', 'expires tomorrow', 24, 18, 6, 9, 1.2, false, 'Move to the front', 'Move to the front of the shelf, or 20% off.', 'Use-by: never sold or donated after 17 Dec.')
+        ] }
+    ];
+  }
+  renderVals() {
+    const s = this.state || {};
+    const screen = s.screen || 'welcome';
+    const done = s.done || {};
+    const kinds = s.kinds || {};
+    const qtys = s.qtys || {};
+    const stores = this.stores();
+    const store = stores.find((x) => x.id === (s.store || 'rot'));
+    const dateLabels = { TGT: 'Use-by', THT: 'Best-before', NONE: 'No date' };
+    const share = (a) => Math.min(1, (qtys[a.id] != null ? qtys[a.id] : a.risk) / a.risk);
+    const r1 = (x) => Math.round(x * 10) / 10;
+    // live numbers for any store
+    const live = (st) => {
+      const open = st.alerts.filter((a) => !done[a.id]);
+      const saved = st.alerts.filter((a) => done[a.id] && kinds[a.id] !== 'skip');
+      return {
+        total: st.alerts.length, open: open, saved: saved,
+        handled: st.alerts.length - open.length,
+        skipped: st.alerts.filter((a) => kinds[a.id] === 'skip').length,
+        savedKg: saved.reduce((t, a) => t + a.kg * share(a), 0),
+        savedEur: Math.round(saved.reduce((t, a) => t + a.eur * share(a), 0)),
+        donatedKg: st.alerts.filter((a) => kinds[a.id] === 'donate').reduce((t, a) => t + a.kg * share(a), 0),
+        wrong: st.alerts.filter((a) => (done[a.id] || '').indexOf('forecast looks wrong') >= 0).length,
+        eurOpen: open.reduce((t, a) => t + a.eur, 0),
+        eurAll: st.alerts.reduce((t, a) => t + a.eur, 0)
+      };
+    };
+    const L = live(store);
+    const list = store.alerts.map((a, i) => {
+      const d = done[a.id];
+      return Object.assign({}, a, {
+        rank: i + 1,
+        why: a.onHand + ' on hand, about ' + a.sell + ' will sell, ' + a.risk + ' at risk',
+        eurText: '€' + a.eur, kgText: a.kg + ' kg',
+        levelBg: a.level === 'HIGH' ? '#FFE3DC' : '#FFF0C7',
+        levelFg: a.level === 'HIGH' ? '#A3311A' : '#7A4F00',
+        dateLabel: dateLabels[a.date],
+        isDone: !!d, notDone: !d, doneLabel: d || '',
+        shortAction: a.short,
+        cardOpacity: d ? '0.6' : '1',
+        sellPct: Math.round(a.sell / a.onHand * 100) + '%',
+        riskPct: Math.round(a.risk / a.onHand * 100) + '%',
+        open: () => this.setState({ screen: 'detail', sel: a.id, toast: null, qty: a.risk, skipping: false })
+      });
+    });
+    const sel = list.find((a) => a.id === s.sel) || list[0];
+    const qty = (s.qty != null) ? s.qty : sel.risk;
+    const mainLabel = sel.level === 'HIGH' ? 'Discounted ' + qty + ' packs' : 'Moved to the front';
+    const secondLabel = sel.donatable ? 'Donated ' + qty + ' packs' : (sel.level === 'HIGH' ? 'Moved to front' : 'Discounted 20%');
+    const record = (label, kind) => () => {
+      const nd = Object.assign({}, done); nd[sel.id] = label;
+      const nk = Object.assign({}, kinds); nk[sel.id] = kind;
+      const nq = Object.assign({}, qtys); nq[sel.id] = (kind === 'discount' || kind === 'donate') ? qty : sel.risk;
+      this.setState({ done: nd, kinds: nk, qtys: nq, screen: 'today', skipping: false, toast: label + ' · ' + sel.name, lastId: sel.id });
+    };
+    const food = list.filter((a) => a.donatable && kinds[a.id] !== 'skip');
+    const notifiedMap = s.notified || {};
+    const notified = !!notifiedMap[store.id];
+    // week chart
+    const week = [['Mon', store.week[0]], ['Tue', store.week[1]], ['Wed', L.savedKg], ['Thu', 0], ['Fri', 0], ['Sat', 0], ['Sun', 0]];
+    const days = week.map((w, i) => ({
+      day: w[0], label: i <= 2 ? r1(w[1]).toString() : '',
+      h: i <= 2 ? Math.max(6, Math.round(w[1] / 26 * 100)) + 'px' : '6px',
+      color: i === 2 ? '#FF6B4A' : (i < 2 ? '#0B5D45' : '#E3E7EB')
+    }));
+    // months
+    // history: Sep-Nov = before FreshTrack, Dec = with FreshTrack (live since 1 Dec)
+    const avg = (xs) => xs.reduce((t, x) => t + x, 0) / xs.length;
+    const decKgDay = (st) => r1(avg(st.kgDay) * st.dec / avg(st.rates));
+    const histOf = (st) => [['Sep', st.kgDay[0], st.rates[0]], ['Oct', st.kgDay[1], st.rates[1]], ['Nov', st.kgDay[2], st.rates[2]], ['Dec', decKgDay(st), st.dec]];
+    const monthRows = histOf(store).map((m, i) => ({
+      name: m[0], kg: m[1].toString(), h: Math.max(6, Math.round(m[1] / 20 * 110)) + 'px',
+      color: i === 3 ? '#0B5D45' : '#A9B1BC',
+      waste: m[2].toFixed(1) + '%', wasteW: Math.round(m[2] / 7 * 100) + '%'
+    }));
+    const DAYS_LIVE = 15; // 1-15 Dec, before this morning
+    const sinceKg = (st, lv) => r1((avg(st.kgDay) - decKgDay(st)) * DAYS_LIVE + lv.savedKg);
+    const sinceEur = (st, lv) => Math.round((avg(st.kgDay) - decKgDay(st)) * DAYS_LIVE * 3.35) + lv.savedEur;
+    // head office
+    const ho = stores.map((st) => {
+      const lv = live(st);
+      const rate = Math.round((st.handledSince + lv.handled - lv.skipped) / (st.alertsSince + lv.total) * 100);
+      return {
+        name: st.name,
+        today: lv.handled + ' of ' + lv.total + ' handled',
+        todayPct: Math.round(lv.handled / lv.total * 100) + '%',
+        eurOpen: '€' + lv.eurOpen + ' still at risk',
+        waste: avg(st.rates).toFixed(1) + '% → ' + st.dec.toFixed(1) + '%',
+        kg: sinceKg(st, lv) + ' kg',
+        rate: rate + '%', rateColor: rate < 80 ? '#B3361A' : '#0B5D45',
+        lowRate: rate < 80, okRate: rate >= 80,
+        wrong: st.wrong + lv.wrong,
+        isMine: st.id === store.id,
+        pick: () => this.setState({ store: st.id, screen: 'today', fromHO: true, toast: null })
+      };
+    });
+    const hoLive = stores.map(live);
+    const go = (name) => () => this.setState({ screen: name, toast: null });
+    const tab = (name) => (screen === name || (name === 'today' && screen === 'detail')) ? '#0B5D45' : '#6B7384';
+    return {
+      // welcome
+      isWelcome: screen === 'welcome', isHO: screen === 'ho',
+      showTabs: screen !== 'welcome' && screen !== 'ho',
+      storeChips: stores.map((st) => ({
+        name: st.name, bg: st.id === store.id ? '#FFFFFF' : 'rgba(255,255,255,0.12)',
+        fg: st.id === store.id ? '#0B5D45' : '#FFFFFF',
+        pick: () => this.setState({ store: st.id })
+      })),
+      storeName: store.name, total: L.total, storeEurAll: L.eurAll,
+      start: () => this.setState({ screen: 'today', fromHO: false }),
+      goHO: go('ho'), goWelcome: () => this.setState({ screen: 'welcome', fromHO: false, toast: null }),
+      fromHO: !!s.fromHO && screen === 'today', notFromHO: !(s.fromHO && screen === 'today'),
+      // head office
+      hoStores: ho,
+      hoKg: Math.round(stores.reduce((t, st, i) => t + sinceKg(st, hoLive[i]), 0)),
+      hoEur: stores.reduce((t, st, i) => t + sinceEur(st, hoLive[i]), 0),
+      hoHandled: hoLive.reduce((t, lv) => t + lv.handled, 0),
+      hoTotal: hoLive.reduce((t, lv) => t + lv.total, 0),
+      // today
+      isToday: screen === 'today', isDetail: screen === 'detail', isFood: screen === 'food', isImpact: screen === 'impact',
+      alerts: list, sel: sel,
+      highOpen: L.open.filter((a) => a.level === 'HIGH').length,
+      eurOpen: L.eurOpen, handled: L.handled,
+      progressPct: Math.round(L.handled / L.total * 100) + '%',
+      allDone: L.open.length === 0,
+      todayKg: r1(L.savedKg), todayEur: L.savedEur,
+      openCount: L.open.length, hasOpenBadge: L.open.length > 0,
+      foodCount: food.length, hasFoodBadge: food.length > 0 && !notified,
+      // detail
+      qty: qty, mainLabel: mainLabel, secondLabel: secondLabel,
+      qtyDown: () => this.setState({ qty: Math.max(0, qty - 1) }),
+      qtyUp: () => this.setState({ qty: Math.min(sel.onHand, qty + 1) }),
+      recordMain: record(mainLabel, sel.level === 'HIGH' ? 'discount' : 'front'),
+      recordSecond: record(secondLabel, sel.donatable ? 'donate' : 'other'),
+      skipping: !!s.skipping, notSkipping: !s.skipping,
+      openSkip: () => this.setState({ skipping: true }),
+      closeSkip: () => this.setState({ skipping: false }),
+      reasons: ['Already sold out', 'No time this morning', 'Forecast looks wrong'].map((r) => ({ label: r, pick: record('Not now · ' + r.toLowerCase(), 'skip') })),
+      hasToast: !!s.toast && screen === 'today', toast: s.toast || '',
+      undo: () => { const nd = Object.assign({}, done); delete nd[s.lastId]; const nk = Object.assign({}, kinds); delete nk[s.lastId]; this.setState({ done: nd, kinds: nk, toast: null }); },
+      // food bank
+      foodItems: food.map((a) => ({ name: a.name, kgText: a.kg + ' kg', risk: a.risk, dateLabel: a.dateLabel, pickup: a.date === 'TGT' ? 'collect before closing' : 'check quality first' })),
+      foodKg: r1(food.reduce((t, a) => t + a.kg, 0)),
+      notified: notified, notNotified: !notified,
+      notify: () => { const nm = Object.assign({}, notifiedMap); nm[store.id] = true; this.setState({ notified: nm }); },
+      // impact
+      weekKg: r1(store.week[0] + store.week[1] + L.savedKg),
+      weekEur: Math.round((store.week[0] + store.week[1]) * 3.35) + L.savedEur,
+      weekHandled: store.handledWeek + L.saved.length,
+      weekDonated: r1((store.week[0] + store.week[1]) * 0.3 + L.donatedKg),
+      days: days,
+      isMonths: s.impactView === 'months', isWeek: s.impactView !== 'months',
+      showWeek: () => this.setState({ impactView: 'week' }),
+      showMonths: () => this.setState({ impactView: 'months' }),
+      weekTabBg: s.impactView !== 'months' ? '#FFFFFF' : 'transparent',
+      monthsTabBg: s.impactView === 'months' ? '#FFFFFF' : 'transparent',
+      months: monthRows,
+      totalKg: sinceKg(store, L), totalEur: sinceEur(store, L),
+      totalHandled: store.handledSince + L.handled - L.skipped, totalAlerts: store.alertsSince + L.total,
+      totalDonated: r1((avg(store.kgDay) - decKgDay(store)) * DAYS_LIVE * 0.31 + L.donatedKg),
+      totalWrong: store.wrong + L.wrong,
+      // tabs
+      goToday: go('today'), goFood: go('food'), goImpact: go('impact'),
+      tabTodayColor: tab('today'), tabFoodColor: tab('food'), tabImpactColor: tab('impact')
+    };
+  }
+}
+
+const app = new Component();
+const tpl = document.getElementById('tpl');
+const phone = document.getElementById('phone');
+const get = (scope, path) => path.split('.').reduce((o, k) => (o == null ? undefined : o[k]), scope);
+const RE = /\{\{\s*([\w.]+)\s*\}\}/g;
+const sub = (str, scope) => str.replace(RE, (m, p) => { const v = get(scope, p); return v == null ? '' : String(v); });
+function walk(node, scope) {
+  for (const child of Array.from(node.childNodes)) {
+    if (child.nodeType === 3) { if (child.nodeValue.includes('{{')) child.nodeValue = sub(child.nodeValue, scope); continue; }
+    if (child.nodeType !== 1) { child.remove(); continue; }
+    const tag = child.tagName.toLowerCase();
+    if (tag === 'sc-if') {
+      const m = /\{\{\s*([\w.]+)\s*\}\}/.exec(child.getAttribute('value') || '');
+      if (m && get(scope, m[1])) { walk(child, scope); child.replaceWith(...child.childNodes); } else child.remove();
+      continue;
+    }
+    if (tag === 'sc-for') {
+      const m = /\{\{\s*([\w.]+)\s*\}\}/.exec(child.getAttribute('list') || '');
+      const as = child.getAttribute('as'); const list = (m && get(scope, m[1])) || [];
+      const frag = document.createDocumentFragment();
+      for (const item of list) {
+        const holder = document.createElement('div');
+        for (const n of child.childNodes) holder.appendChild(n.cloneNode(true));
+        walk(holder, Object.assign(Object.create(scope), { [as]: item }));
+        frag.append(...holder.childNodes);
+      }
+      child.replaceWith(frag);
+      continue;
+    }
+    for (const at of Array.from(child.attributes)) {
+      if (at.name.startsWith('hint-')) { child.removeAttribute(at.name); continue; }
+      if (at.name === 'onclick') {
+        const m = /\{\{\s*([\w.]+)\s*\}\}/.exec(at.value); const fn = m && get(scope, m[1]);
+        child.removeAttribute('onclick'); if (typeof fn === 'function') child.addEventListener('click', fn);
+        continue;
+      }
+      if (at.value.includes('{{')) child.setAttribute(at.name, sub(at.value, scope));
+    }
+    walk(child, scope);
+  }
+}
+let lastScreen = null;
+function render() {
+  const vals = app.renderVals();
+  const screen = (app.state.screen || 'welcome') + '|' + (app.state.impactView || '');
+  const keep = screen === lastScreen ? Array.from(phone.querySelectorAll('.ft-scroll')).map((e) => e.scrollTop) : [];
+  const root = document.createElement('div');
+  root.innerHTML = tpl.innerHTML;
+  walk(root, vals);
+  phone.replaceChildren(...root.childNodes);
+  phone.querySelectorAll('.ft-scroll').forEach((e, i) => { if (keep[i] != null) e.scrollTop = keep[i]; });
+  lastScreen = screen;
+}
+render();
+const fit = () => { const k = Math.min(1, (innerHeight - 32) / 844, (innerWidth - 32) / 390); phone.style.transform = innerWidth > 500 && k < 1 ? 'scale(' + k + ')' : ''; };
+addEventListener('resize', fit); fit();
+}
+</script>
+</body>
+</html>
